@@ -83,7 +83,7 @@ function cardCount(count) {
 }
 
 function topicCount(subject, count) {
-  return plural(count, subject.id === "3" ? ["билет", "билета", "билетов"] : ["тема", "темы", "тем"]);
+  return plural(count, subject.sections.length ? ["тема", "темы", "тем"] : ["билет", "билета", "билетов"]);
 }
 
 function topicPath(subject, topic) {
@@ -92,6 +92,11 @@ function topicPath(subject, topic) {
 
 function cardTotal(topics) {
   return topics.reduce((total, topic) => total + topic.cards.length + (custom[topic.id]?.length || 0), 0);
+}
+
+function withCardCount(label, topics) {
+  const count = cardTotal(topics);
+  return count ? `${label} · ${cardCount(count)}` : label;
 }
 
 function trainingLink(label, scope, id) {
@@ -106,11 +111,11 @@ function home() {
   mark.setAttribute("aria-hidden", "true");
   const topics = subjects.flatMap(subject => subject.topics);
   hero.append(element("h1", "", "Подготовка к экзаменам"),
-    element("p", "", `${plural(topics.length, ["материал", "материала", "материалов"])} · ${cardCount(cardTotal(topics))}`), mark);
+    element("p", "", withCardCount(plural(topics.length, ["билет", "билета", "билетов"]), topics)), mark);
   const list = element("div", "list");
   for (const subject of subjects) {
     list.append(tile(subject.title,
-      `${topicCount(subject, subject.topics.length)} · ${cardCount(cardTotal(subject.topics))}`,
+      withCardCount(topicCount(subject, subject.topics.length), subject.topics),
       `/subject/${subject.id}`, subject.id));
   }
   app.append(hero, element("h2", "section-heading", "Предметы"), list);
@@ -121,7 +126,7 @@ function browse(subject, section) {
   const topics = section ? subject.topics.filter(topic => topic.section === section.id) : subject.topics;
   const sections = !section && subject.sections.length;
   heading(section?.title || subject.title, section ? path : "/", section ? "К разделам" : "Предметы",
-    `${topicCount(subject, topics.length)} · ${cardCount(cardTotal(topics))}`);
+    withCardCount(topicCount(subject, topics.length), topics));
   const actions = element("div", "actions");
   if (cardTotal(topics)) {
     actions.append(trainingLink(section ? "Учить весь раздел" : "Учить весь предмет",
@@ -135,10 +140,11 @@ function browse(subject, section) {
     }
   } else {
     for (const topic of topics) {
-      list.append(tile(topic.title, cardCount(cardTotal([topic])), `/theory/${topic.id}`));
+      const count = cardTotal([topic]);
+      list.append(tile(topic.title, count ? cardCount(count) : "", `/theory/${topic.id}`));
     }
   }
-  app.append(actions, element("h2", "", sections ? "Разделы" : subject.id === "3" ? "Билеты" : "Темы"), list);
+  app.append(actions, element("h2", "", sections ? "Разделы" : section ? "Темы" : "Билеты"), list);
 }
 
 function markup(html, className = "", tag = "div") {
@@ -241,7 +247,9 @@ function theoryArticle(topic) {
   const article = element("article", "theory");
   for (const block of topic.blocks) {
     if (block.kind === "heading") article.append(element("h2", "", block.text));
+    else if (block.kind === "subheading") article.append(element("h3", "theory-subheading", block.text));
     else if (block.kind === "figure") article.append(theoryFigure(block));
+    else if (block.kind === "rich" || block.kind === "math-block") article.append(markup(block.html, block.kind));
     else if (block.kind === "code") article.append(codeBlock(block.text));
     else if (block.text !== undefined) article.append(element("pre", "", block.text));
     else article.append(markup(block.html, block.kind === "paragraph" ? "" : `callout ${block.kind}`, "p"));
@@ -285,9 +293,12 @@ function searchPanel(article) {
   }
   input.addEventListener("input", () => {
     for (const mark of matches.flat()) {
-      const parent = mark.parentNode;
-      mark.replaceWith(document.createTextNode(mark.textContent));
-      parent.normalize();
+      if (mark.localName === "math") mark.classList.remove("math-match", "current");
+      else {
+        const parent = mark.parentNode;
+        mark.replaceWith(document.createTextNode(mark.textContent));
+        parent.normalize();
+      }
     }
     matches = [];
     current = 0;
@@ -300,7 +311,6 @@ function searchPanel(article) {
       for (let position = haystack.indexOf(query); position >= 0; position = haystack.indexOf(query, position + query.length)) {
         const marks = [];
         ranges.push({ start: position, end: position + query.length, marks });
-        matches.push(marks);
       }
       if (!ranges.length) continue;
       const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
@@ -310,11 +320,19 @@ function searchPanel(article) {
       for (const node of nodes) {
         const text = node.textContent;
         const limit = offset + text.length;
+        const math = node.parentElement.closest("math");
         const fragment = document.createDocumentFragment();
         let cursor = 0;
         for (const range of ranges) {
           if (range.end <= offset) continue;
           if (range.start >= limit) break;
+          if (math) {
+            if (!math.classList.contains("math-match")) {
+              math.classList.add("math-match");
+              range.marks.push(math);
+            }
+            continue;
+          }
           const start = Math.max(0, range.start - offset);
           const end = Math.min(text.length, range.end - offset);
           const mark = element("mark", "", text.slice(start, end));
@@ -327,6 +345,9 @@ function searchPanel(article) {
           node.replaceWith(fragment);
         }
         offset = limit;
+      }
+      for (const { marks } of ranges) {
+        if (marks.length) matches.push(marks);
       }
     }
     counter.textContent = matches.length ? `Найдено: ${matches.length}` : "Совпадений нет";
@@ -343,7 +364,7 @@ function searchPanel(article) {
 }
 
 function theory(subject, topic) {
-  heading(topic.title, topicPath(subject, topic), subject.id === "3" ? "К билетам" : "К темам");
+  heading(topic.title, topicPath(subject, topic), subject.sections.length ? "К темам" : "К билетам");
   const actions = element("div", "actions");
   if (cardTotal([topic])) actions.append(trainingLink("Начать тренировку", "topic", topic.id));
   const article = theoryArticle(topic);
