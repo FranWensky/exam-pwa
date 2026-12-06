@@ -112,11 +112,11 @@ def main():
     args = parser.parse_args()
     output = APP / "data.json"
     data = json.loads(output.read_text(encoding="utf-8"))
-    programming = next(subject for subject in data["subjects"] if subject["id"] == "3")
+    other_subjects = [subject for subject in data["subjects"] if subject["id"] not in {"1", "2"}]
     topics, images = read_tickets(args.source.read_text(encoding="utf-8-sig"))
     data["subjects"] = [
         {"id": "2", "title": "ЛАиАГ — билеты", "sections": [], "topics": topics},
-        programming,
+        *other_subjects,
     ]
     directory = APP / "figures"
     directory.mkdir(exist_ok=True)
