@@ -5,6 +5,7 @@ const themeButton = document.getElementById("theme");
 const darkMedia = matchMedia("(prefers-color-scheme: dark)");
 const customKey = "sessia.cards.v1";
 const symbols = { 1: "∫", 2: "λ", 3: "{ }", 4: "C#" };
+const answerLabels = { missing: "Нет ответа в исходнике", partial: "Неполный ответ в исходнике" };
 const formatting = document.createElement("template");
 let subjects = [];
 let topicIndex = new Map();
@@ -141,7 +142,10 @@ function browse(subject, section) {
   } else {
     for (const topic of topics) {
       const count = cardTotal([topic]);
-      list.append(tile(topic.title, count ? cardCount(count) : "", `/theory/${topic.id}`));
+      const status = answerLabels[topic.answerStatus];
+      const entry = tile(topic.title, status || (count ? cardCount(count) : ""), `/theory/${topic.id}`);
+      if (status) entry.classList.add(`answer-${topic.answerStatus}`);
+      list.append(entry);
     }
   }
   app.append(actions, element("h2", "", sections ? "Разделы" : section ? "Темы" : "Билеты"), list);
@@ -365,8 +369,19 @@ function searchPanel(article) {
 
 function theory(subject, topic) {
   heading(topic.title, topicPath(subject, topic), subject.sections.length ? "К темам" : "К билетам");
+  const status = answerLabels[topic.answerStatus];
+  if (status) {
+    const notice = element("aside", `answer-notice answer-${topic.answerStatus}`);
+    notice.append(element("strong", "", status));
+    if (topic.answerNote) notice.append(element("p", "", topic.answerNote));
+    app.append(notice);
+  }
   const actions = element("div", "actions");
   if (cardTotal([topic])) actions.append(trainingLink("Начать тренировку", "topic", topic.id));
+  if (!topic.blocks.length) {
+    if (actions.childElementCount) app.append(actions);
+    return;
+  }
   const article = theoryArticle(topic);
   const footer = element("div", "actions end-actions");
   footer.append(button("↑ Наверх", "secondary", () => window.scrollTo(0, 0)));

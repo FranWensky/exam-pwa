@@ -17,6 +17,8 @@
   --green-ink: #14633e;
   --yellow-ink: #765300;
   --red-ink: #96342f;
+  --missing-bg: #fff1f0;
+  --partial-bg: #fff8df;
 }
 
 :root[data-theme="dark"] {
@@ -34,6 +36,8 @@
   --green-ink: #97e7b9;
   --yellow-ink: #ffe181;
   --red-ink: #ffb2aa;
+  --missing-bg: #381f29;
+  --partial-bg: #362d20;
 }
 
 * { box-sizing: border-box; }
@@ -108,6 +112,17 @@ h3 { margin-bottom: 7px; }
 .subject-4 { color: #5736b5; background: #eee7ff; font-family: ui-monospace, monospace; font-size: 1.18rem; }
 .tile-title { display: block; font-size: 1rem; line-height: 1.24; font-weight: 740; overflow-wrap: anywhere; }
 .tile-meta { display: block; color: var(--muted); font-size: .83rem; margin-top: 4px; }
+.answer-missing { --answer-edge: var(--red); --answer-ink: var(--red-ink); --answer-bg: var(--missing-bg); }
+.answer-partial { --answer-edge: var(--yellow); --answer-ink: var(--yellow-ink); --answer-bg: var(--partial-bg); }
+.tile:is(.answer-missing, .answer-partial), .answer-notice {
+  border-inline-start: 4px solid var(--answer-edge);
+  background: var(--answer-bg);
+}
+.tile:is(.answer-missing, .answer-partial) .tile-meta { color: var(--answer-ink); font-weight: 700; }
+.answer-notice {
+  color: var(--answer-ink); padding: 12px 15px; border-radius: 12px; margin-block: 0 16px;
+}
+.answer-notice p { margin: 4px 0 0; line-height: 1.5; }
 .chevron { color: var(--accent); font-size: 1.5rem; line-height: 1; }
 .back { display: inline-flex; align-items: center; min-height: 44px; margin: -4px 0 6px; font-size: .91rem; text-decoration: none; font-weight: 700; }
 .page-header { margin: 4px 0 19px; }
@@ -145,12 +160,18 @@ h3 { margin-bottom: 7px; }
 .theory .rich p { white-space: normal; }
 .theory .rich ul, .theory .rich ol { padding-inline-start: 1.45em; }
 .theory .rich li + li { margin-top: .3em; }
+.theory .rich table { display: block; overflow-x: auto; border-collapse: collapse; margin-block: .8em; }
+.theory .rich th, .theory .rich td {
+  padding: .5em .7em; border: 1px solid var(--line); text-align: start; vertical-align: top;
+}
+.theory .rich th { background: var(--soft); }
 .theory math { font-family: "Cambria Math", "STIX Two Math", math; }
 .theory .math-block {
   margin-block: .7em 1em; padding: .6em .75em; background: var(--soft); border-radius: 11px;
   overflow-x: auto; overflow-wrap: anywhere;
 }
 .theory .math-block > div + div { margin-top: .3em; }
+.theory .math-block p { margin: 0; white-space: normal; }
 .math-match { background: #f9df7d; color: #272022; border-radius: 3px; }
 .math-match.current { outline: 2px solid var(--accent); }
 .theory .callout { border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: var(--soft); padding: 9px 12px; }

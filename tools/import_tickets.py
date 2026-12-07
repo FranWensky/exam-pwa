@@ -1,4 +1,4 @@
-"""Replace the old math subjects with tickets from the supplied LAiAG HTML."""
+"""Import the supplied LAiAG ticket answers and their coverage in the source."""
 
 import argparse
 import base64
@@ -13,8 +13,9 @@ from ticket_supplements import SUPPLEMENTS
 
 APP = Path(__file__).resolve().parents[1]
 TICKET_COUNT = 52
-ARTICLES = re.compile(r'<article\b[^>]*\bdata-number="(\d+)"[^>]*>(.*?)</article>', re.S)
-FORMATTING = {"p", "strong", "em", "ul", "ol", "li", "sub", "sup", "div"}
+ARTICLES = re.compile(r'<article\b([^>]*)>(.*?)</article>', re.S)
+FORMATTING = {"p", "strong", "em", "b", "ul", "ol", "li", "sub", "sup", "div",
+              "table", "thead", "tbody", "tr", "th", "td", "a"}
 MATH = {"math", "mrow", "mover", "mi", "mo", "mn", "mtable", "mtr", "mtd", "mtext"}
 
 
@@ -25,6 +26,10 @@ def sanitize(node):
     permitted = {"mover": "accent", "mo": "stretchy"}
     attribute = permitted.get(node.tag)
     attributes = {attribute: node.get(attribute)} if attribute and node.get(attribute) in {"true", "false"} else {}
+    if node.tag == "a":
+        match = re.fullmatch(r"#vopros-(\d+)", node.get("href", ""))
+        if match:
+            attributes["href"] = f"#/theory/ma-ticket-{int(match[1])}"
     output = ET.Element(node.tag, attributes)
     output.text, output.tail = node.text, node.tail
     for child in node:
@@ -34,6 +39,11 @@ def sanitize(node):
 
 def text(node):
     return " ".join("".join(node.itertext()).split())
+
+
+def parse_article(attributes, html):
+    fragment = re.sub(r"<img\b[^>]*(?<!/)>", lambda match: match[0][:-1] + "/>", html)
+    return ET.fromstring(f"<article{attributes}>{fragment.replace('&nbsp;', '&#160;')}</article>")
 
 
 def figure(node, name, images):
@@ -51,7 +61,7 @@ def figure(node, name, images):
 
 
 def supplement(number):
-    paragraphs = []
+    paragraphs = [{"kind": "heading", "text": "Дополнительная теория"}]
     for line in SUPPLEMENTS[number]:
         p = ET.Element("p")
         p.text = line
@@ -78,31 +88,34 @@ def theory(section, number, images):
 
 def read_tickets(source):
     topics, images = [], {}
-    articles = ARTICLES.findall(source)
-    numbers = [int(number) for number, _ in articles if int(number) <= TICKET_COUNT]
+    articles = []
+    for attributes, html in ARTICLES.findall(source):
+        match = re.search(r'\bdata-number="(\d+)"', attributes)
+        if match and int(match[1]) <= TICKET_COUNT:
+            articles.append((int(match[1]), parse_article(attributes, html)))
+    numbers = [number for number, _ in articles]
     if numbers != list(range(1, TICKET_COUNT + 1)):
         raise ValueError(f"Ожидаются пронумерованные билеты 1–{TICKET_COUNT} по порядку.")
-    for label, html in articles:
-        number = int(label)
-        if number > TICKET_COUNT:
-            continue
-        fragment = re.sub(r"<img\b[^>]*>", lambda m: m[0][:-1] + "/>", html)
-        article = ET.fromstring(f"<article>{fragment}</article>")
+    for number, article in articles:
         question = text(article.find("./h3/span[@class='prompt']"))
         full = article.find("./section[@class='full']")
         recap = article.find("./section[@class='recap']")
         blocks = theory(full, number, images)
-        if full.find("./p[@class='gap']") is not None:
-            blocks.extend(supplement(number))
-        if len(blocks) < 2:
-            raise ValueError(f"Нет теории для билета {number}.")
+        status = "complete"
+        if full.find("./p[@class='gap']") is not None or recap.find("./p[@class='gap']") is not None:
+            status = "partial" if len(blocks) > 1 else "missing"
+        if status == "missing":
+            blocks.clear()
         short = theory(recap, number, images)
-        if number == 47:
-            short.extend(supplement(number)[:1])
         if len(short) > 1:
             blocks.extend(short)
-        topics.append({"id": f"la-ticket-{number}", "section": None,
-                       "title": f"Билет № {number}. {question}", "blocks": blocks, "cards": []})
+        if status != "complete" and number in SUPPLEMENTS:
+            blocks.extend(supplement(number))
+        topic = {"id": f"la-ticket-{number}", "section": None,
+                 "title": f"Билет № {number}. {question}", "blocks": blocks, "cards": []}
+        if status != "complete":
+            topic["answerStatus"] = status
+        topics.append(topic)
     return topics, images
 
 
@@ -112,12 +125,14 @@ def main():
     args = parser.parse_args()
     output = APP / "data.json"
     data = json.loads(output.read_text(encoding="utf-8"))
-    other_subjects = [subject for subject in data["subjects"] if subject["id"] not in {"1", "2"}]
     topics, images = read_tickets(args.source.read_text(encoding="utf-8-sig"))
-    data["subjects"] = [
-        {"id": "2", "title": "ЛАиАГ — билеты", "sections": [], "topics": topics},
-        *other_subjects,
-    ]
+    subject = {"id": "2", "title": "ЛАиАГ — билеты", "sections": [], "topics": topics}
+    for index, existing in enumerate(data["subjects"]):
+        if existing["id"] == subject["id"]:
+            data["subjects"][index] = subject
+            break
+    else:
+        data["subjects"].append(subject)
     directory = APP / "figures"
     directory.mkdir(exist_ok=True)
     for name, image in images.items():

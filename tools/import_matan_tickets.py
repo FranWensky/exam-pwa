@@ -1,0 +1,139 @@
+"""Import mathematical analysis answers against the official numbered list."""
+
+import argparse
+import json
+import re
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+from import_okprog import WORD, word_text
+from import_tickets import APP, ARTICLES, figure, parse_article, sanitize, text
+
+
+SVG_URI = "http://www.w3.org/2000/svg"
+SVG = f"{{{SVG_URI}}}"
+SVG_TAGS = {"svg", "title", "defs", "marker", "g", "line", "circle", "text", "path", "rect"}
+SVG_ATTRS = set(
+    "viewBox role aria-labelledby id markerHeight markerWidth orient refX refY d fill stroke "
+    "stroke-width stroke-dasharray stroke-linecap stroke-linejoin font-family font-size "
+    "width height rx x y x1 y1 x2 y2 cx cy r text-anchor marker-start marker-end".split()
+)
+ET.register_namespace("", SVG_URI)
+
+# The Word list stores these formulas as equation pictures.
+QUESTION_FORMULAS = {
+    24: "0/0 и ∞/∞",
+    25: "∞−∞, 0·∞, ∞⁰, 0⁰ и 1^∞",
+}
+# The current answer file covers only part of these official prompts.
+PARTIAL = {
+    10: "Не раскрыто сравнение бесконечно больших функций.",
+    25: "Нет разбора степенных неопределённостей ∞⁰, 0⁰ и 1^∞.",
+    28: "Нет признаков возрастания и убывания, а также достаточных условий экстремума.",
+    30: "Нет разбора асимптот и общей схемы исследования функции и построения графика.",
+}
+
+
+def questions_from_word(source):
+    with ZipFile(source) as doc:
+        root = ET.fromstring(doc.read("word/document.xml"))
+    questions = []
+    for paragraph in root.findall(f"./{WORD}body/{WORD}p"):
+        if paragraph.find(f"./{WORD}pPr/{WORD}numPr") is None:
+            continue
+        question = " ".join(word_text(paragraph).split())
+        number = len(questions) + 1
+        if number in QUESTION_FORMULAS and question.endswith("вида ."):
+            question = question[:-1] + QUESTION_FORMULAS[number] + "."
+        questions.append(question)
+    if len(questions) != 30 or not all(questions):
+        raise ValueError("Ожидаются 30 пронумерованных вопросов по матанализу.")
+    return questions
+
+
+def svg_figure(node, name, images):
+    svg = node.find(f"{SVG}svg")
+    caption = text(node.find("figcaption"))
+    for shape in svg.iter():
+        if not shape.tag.startswith(SVG) or shape.tag[len(SVG):] not in SVG_TAGS:
+            raise ValueError(f"Недопустимый элемент в рисунке {name}: {shape.tag}")
+        for key, value in shape.attrib.items():
+            if key not in SVG_ATTRS or ("url(" in value.lower() and not re.fullmatch(r"url\(#[\w-]+\)", value)):
+                raise ValueError(f"Недопустимый атрибут в рисунке {name}: {key}")
+    _, _, width, height = (int(value) for value in svg.get("viewBox").split())
+    svg.set("width", str(width))
+    svg.set("height", str(height))
+    images[name] = ET.tostring(svg, encoding="utf-8")
+    return {"kind": "figure", "src": f"./figures/{name}", "width": width, "height": height,
+            "caption": caption, "alt": text(svg.find(f"{SVG}title"))}
+
+
+def answer_blocks(article, number, images):
+    blocks = []
+    for section in article.findall("section"):
+        for node in section:
+            role = node.get("class")
+            if role == "ref":
+                continue
+            if node.tag in {"h3", "h4"}:
+                block = ({"kind": "heading", "text": text(node).capitalize()} if node.tag == "h3"
+                         else {"kind": "subheading", "text": text(node)})
+            elif node.tag == "figure":
+                name = f"matan-ticket-{number:02}-{len(images) + 1:02}"
+                block = (figure(node, name + ".png", images) if node.find("img") is not None
+                         else svg_figure(node, name + ".svg", images))
+            else:
+                kind = "math-block" if role == "equation" else "rich"
+                block = {"kind": kind, "html": ET.tostring(sanitize(node), encoding="unicode").strip()}
+            blocks.append(block)
+    return blocks
+
+
+def read_tickets(answers, questions):
+    articles = {}
+    for attributes, html in ARTICLES.findall(answers):
+        match = re.search(r'\bid="vopros-(\d+)"', attributes)
+        if match:
+            number = int(match[1])
+            if number in articles or not 1 <= number <= len(questions):
+                raise ValueError(f"Лишний или повторный ответ на вопрос {number}.")
+            articles[number] = parse_article(attributes, html)
+
+    topics, images = [], {}
+    for number, question in enumerate(questions, 1):
+        article = articles.get(number)
+        blocks = answer_blocks(article, number, images) if article is not None else []
+        if article is not None and not any(block["kind"] in {"rich", "math-block"} for block in blocks):
+            raise ValueError(f"Не удалось извлечь ответ на вопрос {number}.")
+        topic = {"id": f"ma-ticket-{number}", "section": None,
+                 "title": f"Билет № {number}. {question}", "blocks": blocks, "cards": []}
+        if not blocks:
+            topic["answerStatus"] = "missing"
+        elif number in PARTIAL:
+            topic["answerStatus"] = "partial"
+            topic["answerNote"] = PARTIAL[number]
+        topics.append(topic)
+    return topics, images
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("answers", type=Path, help="HTML с ответами по матанализу")
+    parser.add_argument("questions", type=Path, help="DOCX с исходным списком вопросов")
+    args = parser.parse_args()
+    topics, images = read_tickets(args.answers.read_text(encoding="utf-8-sig"), questions_from_word(args.questions))
+    output = APP / "data.json"
+    data = json.loads(output.read_text(encoding="utf-8"))
+    subject = {"id": "1", "title": "Математический анализ — билеты", "sections": [], "topics": topics}
+    data["subjects"] = [subject, *[existing for existing in data["subjects"] if existing["id"] != "1"]]
+    directory = APP / "figures"
+    directory.mkdir(exist_ok=True)
+    for name, image in images.items():
+        (directory / name).write_bytes(image)
+    output.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"Импортировано {len(topics)} билетов по матанализу и {len(images)} рисунков.")
+
+
+if __name__ == "__main__":
+    main()
