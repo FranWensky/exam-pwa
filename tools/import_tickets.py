@@ -14,7 +14,7 @@ from ticket_supplements import SUPPLEMENTS
 APP = Path(__file__).resolve().parents[1]
 TICKET_COUNT = 52
 ARTICLES = re.compile(r'<article\b([^>]*)>(.*?)</article>', re.S)
-FORMATTING = {"p", "strong", "em", "b", "ul", "ol", "li", "sub", "sup", "div",
+FORMATTING = {"p", "strong", "em", "b", "i", "br", "span", "ul", "ol", "li", "sub", "sup", "div", "h5",
               "table", "thead", "tbody", "tr", "th", "td", "a"}
 MATH = {"math", "mrow", "mover", "mi", "mo", "mn", "mtable", "mtr", "mtd", "mtext"}
 
@@ -26,6 +26,9 @@ def sanitize(node):
     permitted = {"mover": "accent", "mo": "stretchy"}
     attribute = permitted.get(node.tag)
     attributes = {attribute: node.get(attribute)} if attribute and node.get(attribute) in {"true", "false"} else {}
+    role = node.get("class")
+    if node.tag in {"p", "div"} and role in {"equation", "example", "proof"}:
+        attributes["class"] = role
     if node.tag == "a":
         match = re.fullmatch(r"#vopros-(\d+)", node.get("href", ""))
         if match:
@@ -42,7 +45,7 @@ def text(node):
 
 
 def parse_article(attributes, html):
-    fragment = re.sub(r"<img\b[^>]*(?<!/)>", lambda match: match[0][:-1] + "/>", html)
+    fragment = re.sub(r"<(?:img|br)\b[^>]*(?<!/)>", lambda match: match[0][:-1] + "/>", html)
     return ET.fromstring(f"<article{attributes}>{fragment.replace('&nbsp;', '&#160;')}</article>")
 
 

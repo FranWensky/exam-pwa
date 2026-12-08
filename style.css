@@ -160,6 +160,14 @@ h3 { margin-bottom: 7px; }
 .theory .rich p { white-space: normal; }
 .theory .rich ul, .theory .rich ol { padding-inline-start: 1.45em; }
 .theory .rich li + li { margin-top: .3em; }
+.theory .rich h5 { margin: 0 0 .45em; font-size: 1em; }
+.theory .rich :is(.example, .proof) {
+  margin-block: .8em; padding: .65em .8em; border-inline-start: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0; background: var(--soft);
+}
+.theory .rich .proof { border-inline-start-style: dashed; }
+.theory .rich :is(.example, .proof) > :last-child { margin-bottom: 0; }
+.theory .rich .equation { overflow-wrap: anywhere; }
 .theory .rich table { display: block; overflow-x: auto; border-collapse: collapse; margin-block: .8em; }
 .theory .rich th, .theory .rich td {
   padding: .5em .7em; border: 1px solid var(--line); text-align: start; vertical-align: top;

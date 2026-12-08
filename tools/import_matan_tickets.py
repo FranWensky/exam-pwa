@@ -72,7 +72,10 @@ def svg_figure(node, name, images):
 def answer_blocks(article, number, images):
     blocks = []
     for section in article.findall("section"):
-        for node in section:
+        # Render the two figures in order using the existing zoomable figure view.
+        nodes = [child for node in section
+                 for child in (list(node) if node.get("class") == "figure-pair" else [node])]
+        for node in nodes:
             role = node.get("class")
             if role == "ref":
                 continue
