@@ -9,6 +9,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from ticket_supplements import SUPPLEMENTS
+from math_notation import typeset
 
 
 APP = Path(__file__).resolve().parents[1]
@@ -68,7 +69,7 @@ def supplement(number):
     for line in SUPPLEMENTS[number]:
         p = ET.Element("p")
         p.text = line
-        paragraphs.append({"kind": "rich", "html": ET.tostring(p, encoding="unicode")})
+        paragraphs.append({"kind": "rich", "html": typeset(ET.tostring(p, encoding="unicode"))})
     return paragraphs
 
 
@@ -85,7 +86,8 @@ def theory(section, number, images):
             blocks.append(figure(node, name, images))
         else:
             kind = "math-block" if node.tag == "div" and node.get("class") == "formula" else "rich"
-            blocks.append({"kind": kind, "html": ET.tostring(sanitize(node), encoding="unicode").strip()})
+            html = ET.tostring(sanitize(node), encoding="unicode").strip()
+            blocks.append({"kind": kind, "html": typeset(html)})
     return blocks
 
 

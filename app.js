@@ -162,7 +162,9 @@ function typesetVectors(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) {
-    if (walker.currentNode.data.includes("\u20d7")) nodes.push(walker.currentNode);
+    if (walker.currentNode.data.includes("\u20d7") && !walker.currentNode.parentElement.closest("math")) {
+      nodes.push(walker.currentNode);
+    }
   }
   for (const node of nodes) {
     const parts = document.createDocumentFragment();
@@ -262,6 +264,23 @@ function theoryArticle(topic) {
   return article;
 }
 
+function searchableParts(block) {
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.parentElement?.closest("math")) return NodeFilter.FILTER_REJECT;
+      return node.nodeType === Node.TEXT_NODE || node.localName === "math"
+        ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    },
+  });
+  const parts = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const math = node.localName === "math";
+    parts.push({ node, math, text: (math && node.getAttribute("data-formula")) || node.textContent });
+  }
+  return parts;
+}
+
 function searchPanel(article) {
   const panel = element("div", "search-panel");
   const label = element("label", "", "Поиск по теории");
@@ -310,30 +329,26 @@ function searchPanel(article) {
     controls.hidden = !query;
     if (!query) return;
     for (const block of article.children) {
-      const haystack = normalize(block.textContent);
+      const parts = searchableParts(block);
+      const haystack = normalize(parts.map(part => part.text).join(""));
       const ranges = [];
       for (let position = haystack.indexOf(query); position >= 0; position = haystack.indexOf(query, position + query.length)) {
         const marks = [];
         ranges.push({ start: position, end: position + query.length, marks });
       }
       if (!ranges.length) continue;
-      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-      const nodes = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode);
       let offset = 0;
-      for (const node of nodes) {
-        const text = node.textContent;
+      for (const { node, math, text } of parts) {
         const limit = offset + text.length;
-        const math = node.parentElement.closest("math");
         const fragment = document.createDocumentFragment();
         let cursor = 0;
         for (const range of ranges) {
           if (range.end <= offset) continue;
           if (range.start >= limit) break;
           if (math) {
-            if (!math.classList.contains("math-match")) {
-              math.classList.add("math-match");
-              range.marks.push(math);
+            if (!node.classList.contains("math-match")) {
+              node.classList.add("math-match");
+              range.marks.push(node);
             }
             continue;
           }

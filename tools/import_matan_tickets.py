@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 from import_okprog import WORD, word_text
 from import_tickets import APP, ARTICLES, figure, parse_article, sanitize, text
+from math_notation import typeset
 
 
 SVG_URI = "http://www.w3.org/2000/svg"
@@ -88,7 +89,8 @@ def answer_blocks(article, number, images):
                          else svg_figure(node, name + ".svg", images))
             else:
                 kind = "math-block" if role == "equation" else "rich"
-                block = {"kind": kind, "html": ET.tostring(sanitize(node), encoding="unicode").strip()}
+                html = ET.tostring(sanitize(node), encoding="unicode").strip()
+                block = {"kind": kind, "html": typeset(html)}
             blocks.append(block)
     return blocks
 

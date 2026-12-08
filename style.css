@@ -158,6 +158,7 @@ h3 { margin-bottom: 7px; }
 .theory h2:first-child { margin-top: 0; }
 .theory-subheading { margin: 1em 0 .32em; font-size: 1.05em; }
 .theory .rich p { white-space: normal; }
+.theory .rich, .theory-subheading { overflow-x: auto; }
 .theory .rich ul, .theory .rich ol { padding-inline-start: 1.45em; }
 .theory .rich li + li { margin-top: .3em; }
 .theory .rich h5 { margin: 0 0 .45em; font-size: 1em; }
@@ -174,6 +175,7 @@ h3 { margin-bottom: 7px; }
 }
 .theory .rich th { background: var(--soft); }
 .theory math { font-family: "Cambria Math", "STIX Two Math", math; }
+.theory .typeset-math { font-size: 1.04em; }
 .theory .math-block {
   margin-block: .7em 1em; padding: .6em .75em; background: var(--soft); border-radius: 11px;
   overflow-x: auto; overflow-wrap: anywhere;
