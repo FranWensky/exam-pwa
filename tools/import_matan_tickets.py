@@ -1,6 +1,7 @@
 """Import mathematical analysis answers against the official numbered list."""
 
 import argparse
+from html import escape
 import json
 import re
 from pathlib import Path
@@ -30,7 +31,6 @@ QUESTION_FORMULAS = {
 # The current answer file covers only part of these official prompts.
 PARTIAL = {
     10: "Не раскрыто сравнение бесконечно больших функций.",
-    25: "Нет разбора степенных неопределённостей ∞⁰, 0⁰ и 1^∞.",
     28: "Нет признаков возрастания и убывания, а также достаточных условий экстремума.",
     30: "Нет разбора асимптот и общей схемы исследования функции и построения графика.",
 }
@@ -73,16 +73,22 @@ def svg_figure(node, name, images):
 def answer_blocks(article, number, images):
     blocks = []
     for section in article.findall("section"):
-        # Render the two figures in order using the existing zoomable figure view.
+        # Unwrap source layout containers so the app can render their headings and figures.
         nodes = [child for node in section
-                 for child in (list(node) if node.get("class") == "figure-pair" else [node])]
+                 for child in (list(node) if node.get("class") in {"figure-pair", "source-text"} else [node])]
         for node in nodes:
             role = node.get("class")
             if role == "ref":
                 continue
             if node.tag in {"h3", "h4"}:
-                block = ({"kind": "heading", "text": text(node).capitalize()} if node.tag == "h3"
-                         else {"kind": "subheading", "text": text(node)})
+                caption = text(node)
+                if node.tag == "h3":
+                    block = {"kind": "heading", "text": caption.capitalize()}
+                else:
+                    block = {"kind": "subheading", "text": caption}
+                    formatted = typeset(escape(caption, quote=False))
+                    if "<math " in formatted:
+                        block["html"] = formatted
             elif node.tag == "figure":
                 name = f"matan-ticket-{number:02}-{len(images) + 1:02}"
                 block = (figure(node, name + ".png", images) if node.find("img") is not None

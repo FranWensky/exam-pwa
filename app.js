@@ -253,7 +253,11 @@ function theoryArticle(topic) {
   const article = element("article", "theory");
   for (const block of topic.blocks) {
     if (block.kind === "heading") article.append(element("h2", "", block.text));
-    else if (block.kind === "subheading") article.append(element("h3", "theory-subheading", block.text));
+    else if (block.kind === "subheading") {
+      const heading = block.html ? markup(block.html, "theory-subheading", "h3")
+        : element("h3", "theory-subheading", block.text);
+      article.append(heading);
+    }
     else if (block.kind === "figure") article.append(theoryFigure(block));
     else if (block.kind === "rich" || block.kind === "math-block") article.append(markup(block.html, block.kind));
     else if (block.kind === "code") article.append(codeBlock(block.text));

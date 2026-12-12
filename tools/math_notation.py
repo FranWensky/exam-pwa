@@ -14,8 +14,16 @@ TOKEN = re.compile(
     r"[^\S\n]+|[\s\S]"
 )
 FUNCTION = re.compile(r"(?:arc)?(?:sin|cos|tg|ctg|tan|cot)|ln|log|det|adj")
-GROUP_END = {"(": ")", "[": "]", "{": "}", "|": "|"}
+GROUP_END = {"(": ")", "[": "]", "{": "}", "|": "|", "∣": "∣"}
 INLINE = {"math", "sub", "sup"}
+VARIABLE = rf"[{LETTERS}]+[{SUBSCRIPTS}]*"
+LIMIT_CONDITION = (
+    rf"{VARIABLE}(?:[ \t]*[−-][ \t]*{VARIABLE})?[ \t]*→[ \t]*"
+    rf"[+−-]?[ \t]*(?:{VARIABLE}|[0-9]+|∞)[⁺⁻]?(?:[ \t]*[+−-][ \t]*0)?"
+)
+LINEAR_LIMIT = re.compile(
+    rf"\blim(?:[ \t]*\((?P<paren>{LIMIT_CONDITION})\)|[ \t]+при[ \t]+(?P<prose>{LIMIT_CONDITION}))"
+)
 
 
 @dataclass
@@ -48,7 +56,7 @@ def fraction_part(tokens):
     return grouped_content(tokens[0]) if len(tokens) == 1 else row(tokens)
 
 
-def tokenize(text):
+def plain_tokens(text):
     for symbol in TOKEN.findall(text or ""):
         html = escape(symbol, quote=False)
         if symbol.isspace():
@@ -63,6 +71,19 @@ def tokenize(text):
             yield Token("atom", symbol, html, f"<{tag}>{html}</{tag}>")
         else:
             yield Token(symbol, symbol, html, operator(symbol) if symbol in "+−-=<>·×,→" else f"<mtext>{html}</mtext>")
+
+
+def tokenize(text):
+    text = text or ""
+    end = 0
+    for match in LINEAR_LIMIT.finditer(text):
+        yield from plain_tokens(text[end:match.start()])
+        source = match[0]
+        condition = row(plain_tokens(match["paren"] or match["prose"]))
+        yield Token("limit", source, escape(source, quote=False),
+                    f"<munder><mi>lim</mi>{condition}</munder>", True)
+        end = match.end()
+    yield from plain_tokens(text[end:])
 
 
 def combine(kind, tokens, math, formatted=False):
@@ -202,6 +223,12 @@ def bind_functions(tokens):
     return result
 
 
+def skip_space(tokens, index, step):
+    if 0 <= index < len(tokens) and tokens[index].kind == "space":
+        return index + step
+    return index
+
+
 def format_tokens(tokens):
     tokens = bind_functions(roots_and_powers(merge_suffixes(tokens)))
     i = 0
@@ -209,13 +236,17 @@ def format_tokens(tokens):
         if tokens[i].kind != "/":
             i += 1
             continue
-        left, right = i - 1, i + 1
-        if left >= 0 and tokens[left].kind == "space":
-            left -= 1
-        if right < len(tokens) and tokens[right].kind == "space":
-            right += 1
-        start, end = left_operand(tokens, left), right_operand(tokens, right)
-        if start > left or end <= right:
+        left, right = skip_space(tokens, i - 1, -1), skip_space(tokens, i + 1, 1)
+        start = left_operand(tokens, left)
+        argument = right
+        if right < len(tokens) and tokens[right].kind == "limit":
+            # A quotient of two explicit limits takes each operator with its operand.
+            argument = skip_space(tokens, right + 1, 1)
+            preceding = skip_space(tokens, start - 1, -1)
+            if start <= left and preceding >= 0 and tokens[preceding].kind == "limit":
+                start = preceding
+        end = right_operand(tokens, argument)
+        if start > left or end <= argument:
             i += 1
             continue
         numerator, denominator = fraction_part(tokens[start:left + 1]), fraction_part(tokens[right:end])
@@ -269,7 +300,7 @@ def format_node(node):
 
 
 def typeset(html):
-    if not re.search(r"[/√∛∜^]|(?:lim|∑|Σ)<sub>", re.sub(r"</[^>]+>", "", html)):
+    if "lim" not in html and not re.search(r"[/√∛∜^]|(?:∑|Σ)<sub>", re.sub(r"</[^>]+>", "", html)):
         return html
     source = re.sub(r"<br\s*>", "<br />", html)
     return format_node(ET.fromstring(f"<content>{source}</content>"))
