@@ -35,6 +35,85 @@ PARTIAL = {
     30: "Нет разбора асимптот и общей схемы исследования функции и построения графика.",
 }
 
+# Omit optional exercises from this edition. Each span is tied to both
+# surrounding passages and its length so later editions can still be imported.
+OPTIONAL_EXAMPLES = {
+    1: [
+        ("1. Уравнение x² + 25 = 0", "4. Найти модуль и аргумент", 3),
+    ],
+    2: [
+        ("6. Умножение и деление z₁", "КРАТКАЯ ТЕОРИЯ", 6),
+    ],
+    3: [
+        ("7. Возвести z = 1 − i в десятую степень", "8. Найти ∛(−8)", 3),
+    ],
+    5: [
+        ("Примеры БМП", "Свойства БМП", 1),
+        ("Примеры ББП", "Свойства ББП", 1),
+    ],
+    6: [
+        ("Пример 2 lim(n → ∞) [(7n²", "Пример 4 lim(n → ∞)", 5),
+        ("Факториал n!", "Пример 6 lim(n → ∞)", 5),
+        ("Примеры xₙ = n", "Теорема Вейерштрасса", 1),
+    ],
+    7: [
+        ("Пример. Разложение (x + a)³", "Число e. Второй замечательный предел", 3),
+        ("Пример 1 lim(n → ∞)", "Пример 2 lim(n → ∞)", 1),
+    ],
+    8: [
+        ("Пример", "Односторонние пределы", 3),
+        ("Пример. lim(x → ∞) [(3x²", "2. Неопределённость", 1),
+        ("Пример. lim(x → 3) [(x²", "3. Неопределённость", 2),
+        ("Пример. lim(x → 2) [(√(4x", "КРАТКАЯ ТЕОРИЯ", 2),
+    ],
+    9: [
+        ("Примеры БМФ", "Свойства БМФ", 1),
+        ("Пример", "Бесконечно большая функция", 2),
+        ("Примеры ББФ", "Свойства ББФ", 1),
+        ("Пример 1. lim(x → 0)", "Пример 2. lim(x → 0)", 1),
+        ("Пример 4. lim(x → 0)", "2. Второй замечательный предел", 6),
+    ],
+    10: [
+        ("Пример. При x → ∞ функции f(x)", "Сравнение бесконечно малых функций", 2),
+        ("1. α(x) = 7x³", "5. α(x) = x · sin", 4),
+        ("Пример записи из конспекта", "Примеры вычисления пределов", 3),
+        ("2. Найти lim(x → 0) [3(tg(2x))", "3. Найти lim(x → 0) (sin x − tg x)", 5),
+    ],
+    11: [
+        ("Пример. Доказать непрерывность y = x²", "Непрерывность на интервале", 3),
+    ],
+    13: [
+        ("Пример. Найти точки разрыва и определить их род", "КРАТКАЯ ТЕОРИЯ", 6),
+    ],
+    15: [
+        ("Пример. Найти производную y = sin x", "Теорема о связи дифференцируемости", 5),
+        ("Пример. Найти уравнения касательной и нормали", "КРАТКАЯ ТЕОРИЯ", 4),
+    ],
+    16: [
+        ("Пример. Найти производную y = 3∛(x²)", "КРАТКАЯ ТЕОРИЯ", 3),
+    ],
+    17: [
+        ("Пример 3. y = ln(cos² x)", "Теорема о производной обратной функции", 4),
+    ],
+    18: [
+        ("Пример 2. Найти производную", "Производные функций, заданных неявно", 11),
+        ("Например,", "При дифференцировании таких соотношений", 2),
+    ],
+    19: [
+        ("Пример. Найти дифференциал y = tg √x", "Правила вычисления дифференциалов", 6),
+    ],
+    21: [
+        ("Пример. Найти y″, если y = ln(x² + 1)", "10.1. Формула Лейбница", 3),
+        ("Пример 1. Найти пятую производную", "Пример 2. Найти y⁽²⁰⁾", 25),
+    ],
+    23: [
+        ("Пример к теореме Коши", "КРАТКАЯ ТЕОРИЯ", 38),
+    ],
+    24: [
+        ("Пример 2", "Теорема для неопределённости [∞/∞]", 7),
+    ],
+}
+
 
 def questions_from_word(source):
     with ZipFile(source) as doc:
@@ -70,34 +149,44 @@ def svg_figure(node, name, images):
             "caption": caption, "alt": text(svg.find(f"{SVG}title"))}
 
 
+def answer_nodes(article, number):
+    # Unwrap source layout containers so the app can render their headings and figures.
+    nodes = [child for section in article.findall("section") for node in section
+             for child in (list(node) if node.get("class") in {"figure-pair", "source-text"} else [node])
+             if child.get("class") != "ref"]
+    if number not in OPTIONAL_EXAMPLES:
+        return nodes
+
+    captions = [text(node) for node in nodes]
+    omitted = set()
+    for start, end, size in OPTIONAL_EXAMPLES[number]:
+        for index in range(len(nodes) - size):
+            if captions[index].startswith(start) and captions[index + size].startswith(end):
+                omitted.update(range(index, index + size))
+    return [node for index, node in enumerate(nodes) if index not in omitted]
+
+
 def answer_blocks(article, number, images):
     blocks = []
-    for section in article.findall("section"):
-        # Unwrap source layout containers so the app can render their headings and figures.
-        nodes = [child for node in section
-                 for child in (list(node) if node.get("class") in {"figure-pair", "source-text"} else [node])]
-        for node in nodes:
-            role = node.get("class")
-            if role == "ref":
-                continue
-            if node.tag in {"h3", "h4"}:
-                caption = text(node)
-                if node.tag == "h3":
-                    block = {"kind": "heading", "text": caption.capitalize()}
-                else:
-                    block = {"kind": "subheading", "text": caption}
-                    formatted = typeset(escape(caption, quote=False))
-                    if "<math " in formatted:
-                        block["html"] = formatted
-            elif node.tag == "figure":
-                name = f"matan-ticket-{number:02}-{len(images) + 1:02}"
-                block = (figure(node, name + ".png", images) if node.find("img") is not None
-                         else svg_figure(node, name + ".svg", images))
+    for node in answer_nodes(article, number):
+        if node.tag in {"h3", "h4"}:
+            caption = text(node)
+            if node.tag == "h3":
+                block = {"kind": "heading", "text": caption.capitalize()}
             else:
-                kind = "math-block" if role == "equation" else "rich"
-                html = ET.tostring(sanitize(node), encoding="unicode").strip()
-                block = {"kind": kind, "html": typeset(html)}
-            blocks.append(block)
+                block = {"kind": "subheading", "text": caption}
+                formatted = typeset(escape(caption, quote=False))
+                if "<math " in formatted:
+                    block["html"] = formatted
+        elif node.tag == "figure":
+            name = f"matan-ticket-{number:02}-{len(images) + 1:02}"
+            block = (figure(node, name + ".png", images) if node.find("img") is not None
+                     else svg_figure(node, name + ".svg", images))
+        else:
+            kind = "math-block" if node.get("class") == "equation" else "rich"
+            html = ET.tostring(sanitize(node), encoding="unicode").strip()
+            block = {"kind": kind, "html": typeset(html)}
+        blocks.append(block)
     return blocks
 
 
