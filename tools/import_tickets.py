@@ -30,6 +30,8 @@ def sanitize(node):
     role = node.get("class")
     if node.tag in {"p", "div"} and role in {"equation", "example", "proof"}:
         attributes["class"] = role
+    if node.tag == "div" and role == "comparison-table":
+        attributes["class"] = role
     if node.tag == "a":
         match = re.fullmatch(r"#vopros-(\d+)", node.get("href", ""))
         if match:
