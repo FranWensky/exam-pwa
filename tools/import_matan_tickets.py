@@ -2,6 +2,7 @@
 
 import argparse
 from html import escape
+from itertools import count
 import json
 import re
 from pathlib import Path
@@ -30,7 +31,6 @@ QUESTION_FORMULAS = {
 }
 # The current answer file covers only part of these official prompts.
 PARTIAL = {
-    10: "Не раскрыто сравнение бесконечно больших функций.",
     28: "Нет признаков возрастания и убывания, а также достаточных условий экстремума.",
     30: "Нет разбора асимптот и общей схемы исследования функции и построения графика.",
 }
@@ -81,6 +81,7 @@ OPTIONAL_EXAMPLES = {
     ],
     11: [
         ("Пример. Доказать непрерывность y = x²", "Непрерывность на интервале", 3),
+        ("Пример. Доказать непрерывность y = x²", "5.2. Свойства функций", 3),
     ],
     13: [
         ("Пример. Найти точки разрыва и определить их род", "КРАТКАЯ ТЕОРИЯ", 6),
@@ -166,7 +167,7 @@ def answer_nodes(article, number):
     return [node for index, node in enumerate(nodes) if index not in omitted]
 
 
-def answer_blocks(article, number, images):
+def answer_blocks(article, number, images, figure_numbers):
     blocks = []
     for node in answer_nodes(article, number):
         if node.tag in {"h3", "h4"}:
@@ -179,7 +180,11 @@ def answer_blocks(article, number, images):
                 if "<math " in formatted:
                     block["html"] = formatted
         elif node.tag == "figure":
-            name = f"matan-ticket-{number:02}-{len(images) + 1:02}"
+            # Keep the existing paths of later figures when this one is hidden.
+            ordinal = next(figure_numbers)
+            if "hidden" in node.attrib:
+                continue
+            name = f"matan-ticket-{number:02}-{ordinal:02}"
             block = (figure(node, name + ".png", images) if node.find("img") is not None
                      else svg_figure(node, name + ".svg", images))
         else:
@@ -201,9 +206,10 @@ def read_tickets(answers, questions):
             articles[number] = parse_article(attributes, html)
 
     topics, images = [], {}
+    figure_numbers = count(1)
     for number, question in enumerate(questions, 1):
         article = articles.get(number)
-        blocks = answer_blocks(article, number, images) if article is not None else []
+        blocks = answer_blocks(article, number, images, figure_numbers) if article is not None else []
         if article is not None and not any(block["kind"] in {"rich", "math-block"} for block in blocks):
             raise ValueError(f"Не удалось извлечь ответ на вопрос {number}.")
         topic = {"id": f"ma-ticket-{number}", "section": None,
