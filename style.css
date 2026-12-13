@@ -15,6 +15,8 @@
   --yellow: #f1c40f;
   --red: #e74c3c;
   --green-ink: #14633e;
+  --example-bg: #e7f5eb;
+  --example-border: #4a9565;
   --yellow-ink: #765300;
   --red-ink: #96342f;
   --missing-bg: #fff1f0;
@@ -34,6 +36,8 @@
   --button-ink: #1b123b;
   --shadow: 0 12px 30px #0003;
   --green-ink: #97e7b9;
+  --example-bg: #1d382b;
+  --example-border: #6bb987;
   --yellow-ink: #ffe181;
   --red-ink: #ffb2aa;
   --missing-bg: #381f29;
@@ -162,11 +166,23 @@ h3 { margin-bottom: 7px; }
 .theory .rich ul, .theory .rich ol { padding-inline-start: 1.45em; }
 .theory .rich li + li { margin-top: .3em; }
 .theory .rich h5 { margin: 0 0 .45em; font-size: 1em; }
-.theory .rich :is(.example, .proof) {
+.theory .rich .proof {
   margin-block: .8em; padding: .65em .8em; border-inline-start: 3px solid var(--accent);
   border-radius: 0 10px 10px 0; background: var(--soft);
+  border-inline-start-style: dashed;
 }
-.theory .rich .proof { border-inline-start-style: dashed; }
+.theory :is(.theory-example, .rich .example) {
+  margin-block: .85em; padding: .65em .8em;
+  border-inline-start: 3px solid var(--example-border);
+  border-radius: 11px; background: var(--example-bg);
+}
+.theory .theory-example .callout.example,
+.theory .theory-example .math-block {
+  margin-block: 0 .65em; padding: 0; border: 0; background: transparent;
+}
+.theory .theory-example > :first-child { margin-top: 0; }
+.theory .theory-example > :last-child,
+.theory .theory-example > :last-child > :last-child,
 .theory .rich :is(.example, .proof) > :last-child { margin-bottom: 0; }
 .theory .rich .equation { overflow-wrap: anywhere; }
 .theory .rich table { display: block; overflow-x: auto; border-collapse: collapse; margin-block: .8em; }

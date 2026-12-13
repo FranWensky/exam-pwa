@@ -249,20 +249,118 @@ function theoryFigure(block) {
   return figure;
 }
 
+function theoryBlock(block) {
+  if (block.kind === "heading") return element("h2", "", block.text);
+  if (block.kind === "subheading") {
+    return block.html ? markup(block.html, "theory-subheading", "h3")
+      : element("h3", "theory-subheading", block.text);
+  }
+  if (block.kind === "figure") return theoryFigure(block);
+  if (block.kind === "rich" || block.kind === "math-block") return markup(block.html, block.kind);
+  if (block.kind === "code") return codeBlock(block.text);
+  if (block.text !== undefined) return element("pre", "", block.text);
+  return markup(block.html, block.kind === "paragraph" ? "" : `callout ${block.kind}`, "p");
+}
+
+// The imported notes store many worked examples as several independent blocks.
+// Each pair identifies the start and the first block after a worked example.
+const workedExamples = {
+  "ma-ticket-1": [[/^Примеры из конспекта/, "Краткая теория"]],
+  "ma-ticket-3": [[/^8\. Найти/, "Краткая теория"]],
+  "ma-ticket-4": [
+    [/^На числовой прямой для/, "Пример. Доказать"],
+    [/^Пример\. Доказать/, "2.2. Свойства"],
+  ],
+  "ma-ticket-6": [
+    [/^Пример 1\s/, "Пример 4"],
+    [/^Пример 4\s/, "Пример 6"],
+    [/^Пример 6\s/, "2.5. Монотонные"],
+  ],
+  "ma-ticket-7": [[/^Пример 2\s/, "Краткая теория"]],
+  "ma-ticket-8": [
+    [/^Пример\. Доказать по Коши/, "4.1. Предел на бесконечности"],
+    [/^Пример\. Найти односторонние пределы/, "4.3. Свойства"],
+  ],
+  "ma-ticket-10": [
+    [/^Примеры сравнения/, "Пример на определение"],
+    [/^Пример на определение/, "Основные эквивалентности"],
+    [/^Примеры вычисления пределов/, "Краткая теория"],
+  ],
+  "ma-ticket-11": [[/^Пример\. Доказать непрерывность/, "Краткая теория"]],
+  "ma-ticket-13": [
+    [/^Пример\. Разные односторонние пределы/, "Точка устранимого разрыва"],
+    [/^Пример\. Устранить разрыв/, "Точка разрыва II рода"],
+    [/^Пример\. Определить род/, "Порядок нахождения"],
+  ],
+  "ma-ticket-17": [
+    [/^Пример 1\./, "Пример 2."],
+    [/^Пример 2\./, "Теорема о производной обратной функции"],
+  ],
+  "ma-ticket-18": [
+    [/^Пример 1\. Найти производную/, "Замечание."],
+    [/^Пример\. Найти производную из соотношения/, "10.3. Производная"],
+    [/^Пример\. Найти вторую производную/, "Краткая теория"],
+  ],
+  "ma-ticket-20": [[/^Пример\. Приближённо вычислить/, "9.2. Инвариантность"]],
+  "ma-ticket-21": [[/^Пример 2\. Найти/, "10.2. Дифференциалы"]],
+  "ma-ticket-24": [
+    [/^Пример\.$/, "Пример 1"],
+    [/^Пример 1$/, "Теорема для неопределённости"],
+    [/^Пример$/, "Краткая теория"],
+  ],
+  "ma-ticket-25": [[/^Пример$/, "2. Неопределённость"]],
+  "ma-ticket-28": [[/^Пример\.$/, "Краткая теория"]],
+  "la-ticket-8": [[/^Пример\. Для A =/, "Матричные уравнения"]],
+  "la-ticket-14": [[/^Пример$/, "Краткая теория"]],
+  "la-ticket-28": [[/^Пример из конспекта$/, "Краткая теория"]],
+  "la-ticket-45": [[/^Пример:/, null]],
+  "la-ticket-46": [[/^Примеры из конспекта$/, "Краткая теория"]],
+  "okprog-ticket-23": [[/^class Person\s*\{/, null]],
+  "okprog-ticket-25": [[/^Animal\[\] animals\s*=/, null]],
+  "okprog-ticket-28": [[/^abstract class Shape\s*\{/, null]],
+};
+const exampleLabel = /^(?:\d+[.)]\s*)?(?:Пример(?:ы)?(?=$|[\s.:])|Какой пример\s)/iu;
+const exampleInText = /(?:^|\s)(?:например,|примеры —)/iu;
+
 function theoryArticle(topic) {
   const article = element("article", "theory");
-  for (const block of topic.blocks) {
-    if (block.kind === "heading") article.append(element("h2", "", block.text));
-    else if (block.kind === "subheading") {
-      const heading = block.html ? markup(block.html, "theory-subheading", "h3")
-        : element("h3", "theory-subheading", block.text);
-      article.append(heading);
+  const nodes = topic.blocks.map(theoryBlock);
+  const labels = nodes.map(node => node.textContent.replace(/\s+/gu, " ").trim());
+  const ranges = new Map();
+  for (const [start, end] of workedExamples[topic.id] || []) {
+    const first = labels.findIndex(label => start.test(label));
+    if (first === -1) continue;
+    const after = end === null ? nodes.length
+      : labels.findIndex((label, index) => index > first && label.startsWith(end));
+    if (after > first) ranges.set(first, after);
+  }
+
+  for (let index = 0; index < nodes.length;) {
+    const kind = topic.blocks[index].kind;
+    let after = ranges.get(index);
+    if (after === undefined && (kind === "code" || topic.blocks[index + 1]?.kind === "code")) {
+      // Short introductions belong with the code they describe.
+      const codeStart = kind === "code" ? index
+        : (kind === "example" || (kind === "paragraph" && labels[index].length <= 100) ? index + 1 : -1);
+      if (codeStart >= 0) {
+        after = codeStart + 1;
+        while (topic.blocks[after]?.kind === "code") after += 1;
+      }
     }
-    else if (block.kind === "figure") article.append(theoryFigure(block));
-    else if (block.kind === "rich" || block.kind === "math-block") article.append(markup(block.html, block.kind));
-    else if (block.kind === "code") article.append(codeBlock(block.text));
-    else if (block.text !== undefined) article.append(element("pre", "", block.text));
-    else article.append(markup(block.html, block.kind === "paragraph" ? "" : `callout ${block.kind}`, "p"));
+    if (after === undefined && (
+      kind === "example" || (kind !== "heading" && kind !== "figure" &&
+        (exampleLabel.test(labels[index]) || exampleInText.test(labels[index])))
+    )) after = index + 1;
+
+    if (after === undefined) {
+      article.append(nodes[index]);
+      index += 1;
+    } else {
+      const example = element("div", "theory-example");
+      example.append(...nodes.slice(index, after));
+      article.append(example);
+      index = after;
+    }
   }
   typesetVectors(article);
   return article;
@@ -332,7 +430,7 @@ function searchPanel(article) {
     const query = normalize(input.value.trim());
     controls.hidden = !query;
     if (!query) return;
-    for (const block of article.children) {
+    for (const block of article.querySelectorAll(":scope > :not(.theory-example), :scope > .theory-example > *")) {
       const parts = searchableParts(block);
       const haystack = normalize(parts.map(part => part.text).join(""));
       const ranges = [];
