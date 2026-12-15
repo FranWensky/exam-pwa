@@ -114,9 +114,10 @@ function home() {
   hero.append(element("h1", "", "Подготовка к экзаменам"),
     element("p", "", withCardCount(plural(topics.length, ["билет", "билета", "билетов"]), topics)), mark);
   const list = element("div", "list");
+  const learned = learnedTickets();
   for (const subject of subjects) {
     list.append(tile(subject.title,
-      withCardCount(topicCount(subject, subject.topics.length), subject.topics),
+      withCardCount(progressText(subject.topics, learned), subject.topics),
       `/subject/${subject.id}`, subject.id));
   }
   app.append(hero, element("h2", "section-heading", "Предметы"), list);
@@ -127,7 +128,7 @@ function browse(subject, section) {
   const topics = section ? subject.topics.filter(topic => topic.section === section.id) : subject.topics;
   const sections = !section && subject.sections.length;
   heading(section?.title || subject.title, section ? path : "/", section ? "К разделам" : "Предметы",
-    withCardCount(topicCount(subject, topics.length), topics));
+    withCardCount(progressText(topics), topics));
   const actions = element("div", "actions");
   if (cardTotal(topics)) {
     actions.append(trainingLink(section ? "Учить весь раздел" : "Учить весь предмет",
@@ -140,10 +141,14 @@ function browse(subject, section) {
       list.append(tile(item.title, topicCount(subject, sectionTopics.length), `${path}/${item.id}`));
     }
   } else {
+    const learned = learnedTickets();
     for (const topic of topics) {
       const count = cardTotal([topic]);
       const status = answerLabels[topic.answerStatus];
-      const entry = tile(topic.title, status || (count ? cardCount(count) : ""), `/theory/${topic.id}`);
+      const detail = [status || (count ? cardCount(count) : ""), learned.has(topic.id) ? "✓ Выучено" : ""]
+        .filter(Boolean).join(" · ");
+      const entry = tile(topic.title, detail, `/theory/${topic.id}`);
+      if (learned.has(topic.id)) entry.classList.add("learned-tile");
       if (status) entry.classList.add(`answer-${topic.answerStatus}`);
       list.append(entry);
     }
@@ -495,6 +500,7 @@ function theory(subject, topic) {
   }
   const actions = element("div", "actions");
   if (cardTotal([topic])) actions.append(trainingLink("Начать тренировку", "topic", topic.id));
+  actions.append(ticketProgressButton(topic));
   if (!topic.blocks.length) {
     if (actions.childElementCount) app.append(actions);
     return;
@@ -726,7 +732,12 @@ function downloadBackup() {
 }
 
 function settings() {
-  heading("Настройки", "/", "Предметы");
+  if (!adminVerified) {
+    heading("Настройки администратора", "/profile", "Профиль");
+    app.append(element("p", "muted", "Войдите под аккаунтом администратора."), link("Открыть профиль", "primary", "/profile"));
+    return;
+  }
+  heading("Настройки администратора", "/profile", "Профиль");
   const stack = element("div", "stack");
   const preferences = element("section", "panel");
   const themeRow = element("div", "setting-row");
@@ -810,7 +821,7 @@ function settings() {
     button("Скачать резервную копию", "secondary", downloadBackup),
     button("Восстановить свои карточки", "secondary", () => restore.click()), restore, notice);
   panel.append(form);
-  stack.append(preferences, panel);
+  stack.append(adminAppearancePanel(), preferences, panel);
   app.append(stack);
 }
 
@@ -818,11 +829,13 @@ function unavailable() {
   heading("Материалы не найдены", "/", "Предметы");
 }
 
-function render() {
+function render(keepScroll = false) {
+  const position = keepScroll === true ? window.scrollY : 0;
   const [view, id, sectionId] = (location.hash.slice(2) || "").split("/");
   app.replaceChildren();
   app.setAttribute("aria-busy", "false");
-  for (const [elementId, active] of [["nav-home", view !== "settings"], ["nav-settings", view === "settings"]]) {
+  const accountView = view === "profile" || view === "settings";
+  for (const [elementId, active] of [["nav-home", !accountView], ["nav-profile", accountView]]) {
     const item = document.getElementById(elementId);
     if (active) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
@@ -838,9 +851,10 @@ function render() {
     theory(subject, topic);
   } else if (view === "train") review(id, sectionId);
   else if (view === "result") result();
+  else if (view === "profile") profilePage();
   else if (view === "settings") settings();
   else unavailable();
-  window.scrollTo(0, 0);
+  window.scrollTo(0, position);
 }
 
 async function prepareOffline() {
@@ -872,6 +886,7 @@ async function start() {
     } catch {}
     window.addEventListener("hashchange", render);
     render();
+    startAccounts();
     prepareOffline();
   } catch {
     app.setAttribute("aria-busy", "false");

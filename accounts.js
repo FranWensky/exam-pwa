@@ -1,0 +1,320 @@
+"use strict";
+
+const accountApi = document.querySelector('meta[name="sessia-api"]')?.content.trim();
+const accountKey = "sessia.session.v1";
+const guestKey = "sessia.guest-progress.v1";
+const appearanceKey = "sessia.appearance.v1";
+
+function readLocal(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+
+function storeLocal(key, value) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+const savedGuest = readLocal(guestKey, []);
+const guestLearned = new Set(Array.isArray(savedGuest) ? savedGuest : []);
+const storedAccount = readLocal(accountKey, null);
+let accountSession = typeof storedAccount?.token === "string" && Array.isArray(storedAccount.learned) &&
+  storedAccount.profile ? storedAccount : null;
+let adminVerified = false;
+let appearance = readLocal(appearanceKey, { snow: false, announcement: "" });
+let appearanceRevision = 0;
+let accountMode = "login";
+
+function learnedTickets() {
+  return accountSession ? new Set(accountSession.learned) : guestLearned;
+}
+
+function setAccount(session) {
+  accountSession = session;
+  if (!session) adminVerified = false;
+  storeLocal(accountKey, session);
+}
+
+async function requestAccount(path, { method = "GET", data, token } = {}) {
+  if (!accountApi) throw new Error("Сервис аккаунтов ещё не подключён.");
+  const headers = { Accept: "application/json" };
+  if (data !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let response;
+  try {
+    response = await fetch(new URL(path, accountApi), {
+      method, headers, body: data === undefined ? undefined : JSON.stringify(data),
+      signal: AbortSignal.timeout(9000),
+    });
+  } catch {
+    throw new Error("Сервис недоступен. Проверьте подключение к интернету.");
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error || "Запрос не выполнен. Попробуйте ещё раз.");
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+function studyStats(topics, learned = learnedTickets()) {
+  return { total: topics.length, count: topics.filter(topic => learned.has(topic.id)).length };
+}
+
+function progressText(topics, learned) {
+  const { count, total } = studyStats(topics, learned);
+  return `Выучено ${count} из ${total}`;
+}
+
+function ticketProgressButton(topic) {
+  const group = element("div", "ticket-progress");
+  const feedback = element("p", "muted");
+  feedback.setAttribute("role", "status");
+  const control = button("", "secondary learned-button", async () => {
+    const session = accountSession;
+    const learned = !learnedTickets().has(topic.id);
+    control.disabled = true;
+    feedback.textContent = "";
+    try {
+      if (session) {
+        await requestAccount("/progress", { method: "PUT", data: { topic: topic.id, learned }, token: session.token });
+        if (accountSession?.token !== session.token) return;
+      }
+      const current = learnedTickets();
+      if (learned) current.add(topic.id);
+      else current.delete(topic.id);
+      if (session) setAccount({ ...accountSession, learned: [...current] });
+      else storeLocal(guestKey, [...current]);
+      update();
+    } catch (error) {
+      feedback.textContent = error.message;
+      if (error.status === 401 && accountSession?.token === session?.token) {
+        setAccount(null);
+        location.hash = "/profile";
+      }
+    } finally {
+      control.disabled = false;
+    }
+  });
+  function update() {
+    const marked = learnedTickets().has(topic.id);
+    control.textContent = marked ? "✓ Выучено · снять отметку" : "Отметить как выученный";
+    control.setAttribute("aria-pressed", String(marked));
+  }
+  update();
+  group.append(control, feedback);
+  return group;
+}
+
+function accountField(form, title, name, type, autocomplete) {
+  const label = element("label", "", title);
+  const input = element("input");
+  input.type = type;
+  input.name = name;
+  input.autocomplete = autocomplete;
+  input.required = name !== "name";
+  label.htmlFor = input.id = `account-${name}`;
+  form.append(label, input);
+  return input;
+}
+
+function credentialsForm() {
+  const register = accountMode === "register";
+  const panel = element("section", "panel account-panel");
+  panel.append(element("h2", "", register ? "Создать аккаунт" : "Войти"));
+  const form = element("form", "form");
+  const login = accountField(form, "Логин", "login", "text", "username");
+  login.minLength = 3;
+  login.maxLength = 24;
+  login.pattern = "[A-Za-z0-9_\\-]{3,24}";
+  login.autocapitalize = "none";
+  login.spellcheck = false;
+  if (register) form.append(element("p", "muted", "Латиница, цифры, дефис или подчёркивание."));
+  const name = register ? accountField(form, "Имя в профиле (необязательно)", "name", "text", "nickname") : null;
+  if (name) name.maxLength = 40;
+  const password = accountField(form, "Пароль", "password", "password", register ? "new-password" : "current-password");
+  password.minLength = 8;
+  password.maxLength = 128;
+  if (register) form.append(element("p", "muted", "Минимум 8 символов."));
+  const submit = element("button", "primary", register ? "Зарегистрироваться" : "Войти");
+  submit.type = "submit";
+  const message = element("p", "notice error");
+  message.setAttribute("role", "status");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    message.textContent = "";
+    try {
+      const session = await requestAccount(register ? "/register" : "/login", {
+        method: "POST",
+        data: { login: login.value, password: password.value, ...(name ? { name: name.value } : {}) },
+      });
+      adminVerified = session.profile.admin;
+      setAccount(session);
+      if (location.hash === "#/profile") render();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  const switchMode = button(register ? "Уже есть аккаунт" : "Создать аккаунт", "secondary", () => {
+    accountMode = register ? "login" : "register";
+    render();
+    document.getElementById("account-login")?.focus();
+  });
+  form.append(submit, switchMode, message);
+  panel.append(form);
+  return panel;
+}
+
+function profilePage() {
+  const session = accountSession;
+  heading("Профиль", "/", "Предметы", session?.profile.name || "Гость");
+  if (session) {
+    const actions = element("div", "actions");
+    const logout = button("Выйти", "secondary", async () => {
+      logout.disabled = true;
+      try { await requestAccount("/logout", { method: "POST", token: session.token }); } catch {}
+      setAccount(null);
+      accountMode = "login";
+      if (location.hash === "#/profile") render();
+    });
+    if (adminVerified) actions.append(link("Настройки администратора", "primary", "/settings"));
+    actions.append(logout);
+    app.append(actions);
+  } else if (accountApi) {
+    app.append(credentialsForm());
+  } else {
+    app.append(element("p", "muted", "Вход пока недоступен. Отметки сохраняются на этом устройстве."));
+  }
+  const progress = element("section", "panel profile-progress");
+  progress.append(element("h2", "", session ? "Мой прогресс" : "Прогресс на этом устройстве"));
+  const learned = learnedTickets();
+  for (const subject of subjects) {
+    const { total, count } = studyStats(subject.topics, learned);
+    const row = link("", "profile-subject", `/subject/${subject.id}`);
+    const meter = element("progress");
+    meter.max = total || 1;
+    meter.value = count;
+    meter.setAttribute("aria-label", `Прогресс по предмету «${subject.title}»`);
+    const percent = total ? Math.round(count / total * 100) : 0;
+    row.append(element("strong", "", subject.title), meter,
+      element("span", "muted", `Выучено ${count} из ${total} · ${percent}%`));
+    progress.append(row);
+  }
+  app.append(progress);
+}
+
+function applyAppearance() {
+  const snow = document.getElementById("site-snow");
+  if (appearance.snow && !snow) {
+    const layer = element("div", "site-snow");
+    layer.id = "site-snow";
+    layer.setAttribute("aria-hidden", "true");
+    for (let index = 0; index < 24; index += 1) {
+      const flake = element("span", "site-snowflake", index % 4 === 0 ? "❄" : "•");
+      flake.style.setProperty("--flake-left", `${Math.random() * 100}%`);
+      flake.style.setProperty("--flake-time", `${10 + Math.random() * 12}s`);
+      flake.style.setProperty("--flake-delay", `${-Math.random() * 22}s`);
+      flake.style.setProperty("--flake-size", `${9 + Math.random() * 11}px`);
+      layer.append(flake);
+    }
+    document.body.append(layer);
+  } else if (!appearance.snow) snow?.remove();
+  const banner = document.getElementById("site-announcement");
+  banner.hidden = !appearance.announcement;
+  banner.textContent = appearance.announcement;
+}
+
+function setAppearance(value) {
+  appearance = value;
+  appearanceRevision += 1;
+  storeLocal(appearanceKey, value);
+  applyAppearance();
+}
+
+function adminAppearancePanel() {
+  const panel = element("section", "panel");
+  panel.append(element("h2", "settings-title", "Оформление для всех посетителей"));
+  const form = element("form", "form");
+  const snow = element("input");
+  snow.type = "checkbox";
+  snow.checked = appearance.snow;
+  const checkbox = element("label", "admin-toggle");
+  checkbox.append(snow, document.createTextNode(" Снег на сайте"));
+  const announcement = accountField(form, "Объявление над материалами", "announcement", "text", "off");
+  announcement.required = false;
+  announcement.maxLength = 160;
+  announcement.value = appearance.announcement;
+  const submit = element("button", "primary", "Сохранить для всех");
+  submit.type = "submit";
+  const feedback = element("p", "notice muted");
+  feedback.setAttribute("role", "status");
+  form.prepend(checkbox);
+  form.append(submit, feedback);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    feedback.textContent = "";
+    try {
+      setAppearance(await requestAccount("/admin/config", {
+        method: "PUT", data: { snow: snow.checked, announcement: announcement.value }, token: accountSession?.token,
+      }));
+      feedback.textContent = "Настройки сохранены для всех посетителей.";
+    } catch (error) {
+      feedback.textContent = error.message;
+      if (error.status === 401) {
+        setAccount(null);
+        location.hash = "/profile";
+      }
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  panel.append(form);
+  return panel;
+}
+
+function startAccounts() {
+  applyAppearance();
+  if (!accountApi) return;
+  const refreshAppearance = () => {
+    if (document.hidden) return;
+    const revision = appearanceRevision;
+    requestAccount("/config").then(value => {
+      if (appearanceRevision === revision) setAppearance(value);
+    }).catch(() => {});
+  };
+  const refresh = () => {
+    if (document.hidden) return;
+    refreshAppearance();
+    const active = accountSession;
+    if (!active) return;
+    const updatePage = () => {
+      if (!location.hash.startsWith("#/train") && location.hash !== "#/result") render(true);
+    };
+    requestAccount("/me", { token: active.token }).then(result => {
+      if (accountSession !== active) return;
+      const current = { ...result, token: active.token };
+      const verified = adminVerified !== current.profile.admin;
+      adminVerified = current.profile.admin;
+      if (verified || JSON.stringify(current.profile) !== JSON.stringify(active.profile) ||
+          [...current.learned].sort().join() !== [...active.learned].sort().join()) {
+        setAccount(current);
+        updatePage();
+      }
+    }).catch(error => {
+      if (error.status === 401 && accountSession === active) {
+        setAccount(null);
+        updatePage();
+      }
+    });
+  };
+  refresh();
+  document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("online", refresh);
+  setInterval(refreshAppearance, 120_000);
+}

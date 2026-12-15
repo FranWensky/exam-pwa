@@ -1,0 +1,16 @@
+{
+  "name": "sessia-exam-accounts",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": {
+    "SITE_ORIGIN": "https://franwensky.github.io"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sessia-exam",
+      "database_id": "e27f6f00-0563-4817-9b8e-74b5ba09a8b1"
+    }
+  ]
+}

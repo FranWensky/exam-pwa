@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-O+ytwdV9ELggzK6/VHnK+CJGMMwjgJa61Kxl71fMz9o='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f4fa">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,6 +20,8 @@
     } catch {}
   </script>
   <link rel="stylesheet" href="./style.css">
+  <meta name="sessia-api" content="https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev/">
+  <script src="./accounts.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -30,12 +33,13 @@
       </a>
       <button id="theme" class="icon-button" type="button" aria-label="Переключить тему"></button>
     </header>
+    <aside id="site-announcement" class="site-announcement" hidden></aside>
     <main id="app" aria-busy="true">
       <p class="empty" role="status">Загружаем материалы…</p>
     </main>
     <nav class="dock" aria-label="Навигация">
       <a id="nav-home" href="#/"><span class="dock-icon" aria-hidden="true">▦</span> Предметы</a>
-      <a id="nav-settings" href="#/settings"><span class="dock-icon" aria-hidden="true">⚙</span> Настройки</a>
+      <a id="nav-profile" href="#/profile"><span class="dock-icon" aria-hidden="true">◉</span> Профиль</a>
     </nav>
   </div>
   <noscript>Включите JavaScript, чтобы открыть материалы и карточки.</noscript>
