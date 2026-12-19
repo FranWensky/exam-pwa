@@ -257,17 +257,15 @@ function mascotArt(style) {
 }
 function mascotWidget() {
   const wrap=element("div","mascot-widget");
-  const pet=button("","mascot-pet",talk);
-  pet.setAttribute("aria-label","Поговорить с Фкадиком");
-  pet.title="Фкадик";
-  pet.append(mascotArt(currentOutfit().id));
-  const bubble=element("span","mascot-bubble");
-  bubble.hidden=true;
-  bubble.setAttribute("role","status");
-  wrap.append(pet,bubble);
-  bubble.addEventListener("click",()=>{bubble.hidden=true;});
-  let taps=0, hide;
-  function talk() {
+  const pet=button("","mascot-pet",()=>openTutor());
+  pet.setAttribute("aria-label","Спросить Фкадика");
+  pet.title="Спросить Фкадика";
+  pet.append(mascotArt(currentOutfit().id),element("span","pet-chat","Спросить"));
+  wrap.append(pet);
+  return wrap;
+}
+let mascotTaps=0;
+function mascotLine() {
     const n=learnedCount();
     const next=outfits.find(item=>item.at>n);
     const lines=[
@@ -278,18 +276,7 @@ function mascotWidget() {
       n ? "Уже "+topicCount(subjects[0],n)+"! Дай пять!" : "Первый билет принесёт мне бантик.",
       "Ошибка 404. Страх перед экзаменом не найден."
     ];
-    bubble.textContent=lines[taps++%lines.length];
-    bubble.hidden=false;
-    clearTimeout(hide);
-    hide=setTimeout(()=>{bubble.hidden=true;},3400);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const heart=element("span","mascot-heart","♥");
-      heart.setAttribute("aria-hidden","true");
-      wrap.append(heart);
-      heart.animate([{transform:"translateY(0)",opacity:1},{transform:"translateY(-28px)",opacity:0}],{duration:850}).onfinish=()=>heart.remove();
-    }
-  }
-  return wrap;
+    return lines[mascotTaps++%lines.length];
 }
 function petSettings() {
   const panel=element("section","panel pet-settings");

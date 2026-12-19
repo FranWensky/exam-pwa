@@ -33,6 +33,7 @@ function learnedTickets() {
 
 function setAccount(session) {
   if (accountSession?.token !== session?.token) {
+    resetTutor();
     lastSync = 0;
     syncState = "";
     serverOffset = lastChange = 0;
@@ -53,7 +54,7 @@ async function requestAccount(path, { method = "GET", data, token } = {}) {
   try {
     response = await fetch(new URL(path, accountApi), {
       method, headers, body: data === undefined ? undefined : JSON.stringify(data),
-      signal: AbortSignal.timeout(9000),
+      signal: AbortSignal.timeout(path === "/assistant" ? 39000 : 9000),
     });
   } catch {
     throw new Error("Сервис недоступен. Проверьте подключение к интернету.");

@@ -699,7 +699,7 @@ function theory(subject, topic) {
   heading(topicTitle(topic), topicPath(subject, topic), shortName(subject));
   const header = app.querySelector(".page-header");
   const row = element("div","reader-tools");
-  row.append(element("div","kicker",ticketLabel(topic)),readerMenu());
+  row.append(element("div","kicker",ticketLabel(topic)),tutorButton(topic),readerMenu());
   header.prepend(row);
   const status = answerLabels[topic.answerStatus];
   if (status) {

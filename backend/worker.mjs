@@ -1,3 +1,4 @@
+import { assist, validateInput } from "./tutor.mjs";
 import materials from "../data.json" with { type: "json" };
 import { digest, equalHash, passwordHash, randomHex } from "./password.mjs";
 
@@ -202,10 +203,20 @@ async function route(request, env, path) {
   if (method === "POST" && (path === "/register" || path === "/login")) {
     return signIn(request, env, path === "/register");
   }
-  if (!["/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
+  if (!["/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
     throw new RequestError(404, "Страница не найдена.");
   }
   const { hash, user } = await currentSession(request, env);
+  if (method === "POST" && path === "/assistant") {
+    const input=validateInput(await body(request));
+    if (!input) throw new RequestError(400,"Проверьте вопрос и выбранный билет.");
+    const address = request.headers.get("CF-Connecting-IP") || "local";
+    const ip = await digest(env.PASSWORD_PEPPER+"|assistant|"+address);
+    await limit(env,"fcadik:ip:"+ip,18,60);
+    await limit(env,"fcadik:burst:"+user.id,5,60);
+    await limit(env,"fcadik:user:"+user.id,24,86400);
+    return assist(input,env.AI,env.DB);
+  }
   if (method === "GET" && path === "/me") {
     return accountData(env, user);
   }
