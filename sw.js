@@ -2,7 +2,7 @@
 
 const scope = self.registration.scope;
 const prefix = `sessia:${scope}:`;
-const cacheName = `${prefix}30`;
+const cacheName = `${prefix}31`;
 const paths = [
   "./", "./index.html", "./style.css", "./accounts.js", "./app.js", "./data.json",
   "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png",

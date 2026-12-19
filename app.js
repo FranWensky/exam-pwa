@@ -4,6 +4,7 @@ const app = document.getElementById("app");
 const themeButton = document.getElementById("theme");
 const darkMedia = matchMedia("(prefers-color-scheme: dark)");
 const customKey = "sessia.cards.v1";
+const symbols = { 1: "∫", 2: "λ", 3: "{ }", 4: "C#" };
 const answerLabels = { missing: "Нет ответа в исходнике", partial: "Неполный ответ в исходнике" };
 const formatting = document.createElement("template");
 let subjects = [];
@@ -34,7 +35,7 @@ function link(text, className, path) {
 
 function setTheme(value, persist = false) {
   document.documentElement.dataset.theme = value;
-  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#151b23" : "#f6f4ee";
+  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#141322" : "#f4f4fa";
   themeButton.textContent = value === "dark" ? "☀" : "☾";
   themeButton.setAttribute("aria-label", value === "dark" ? "Включить светлую тему" : "Включить тёмную тему");
   if (persist) {
@@ -49,22 +50,25 @@ function toggleTheme() {
 setTheme(document.documentElement.dataset.theme || (darkMedia.matches ? "dark" : "light"));
 themeButton.addEventListener("click", toggleTheme);
 
-function tile(title, detail, path, marker) {
-  const anchor = link("", marker ? "tile tile-with-marker" : "tile", path);
-  if (marker) anchor.append(element("span", "tile-marker", marker));
-  const label = element("span", "tile-label");
+function tile(title, detail, path, subject) {
+  const anchor = link("", subject ? "tile subject-tile" : "tile", path);
+  if (subject) {
+    const symbol = element("span", `symbol subject-${subject}`, symbols[subject]);
+    symbol.setAttribute("aria-hidden", "true");
+    anchor.append(symbol);
+  }
+  const label = element("span");
   label.append(element("span", "tile-title", title));
   if (detail) label.append(element("span", "tile-meta", detail));
-  const arrow = element("span", "chevron", "→");
+  const arrow = element("span", "chevron", "›");
   arrow.setAttribute("aria-hidden", "true");
   anchor.append(label, arrow);
   return anchor;
 }
 
-function heading(title, backPath, backTitle, subtitle, ticketLabel) {
-  if (backPath) app.append(link(`← ${backTitle}`, "back", backPath));
+function heading(title, backPath, backTitle, subtitle) {
+  if (backPath) app.append(link(`‹ ${backTitle}`, "back", backPath));
   const header = element("header", "page-header");
-  if (ticketLabel) header.append(element("div", "ticket-label", ticketLabel));
   header.append(element("h1", "", title));
   if (subtitle) header.append(element("p", "", subtitle));
   app.append(header);
@@ -81,16 +85,6 @@ function cardCount(count) {
 
 function topicCount(subject, count) {
   return plural(count, subject.sections.length ? ["тема", "темы", "тем"] : ["билет", "билета", "билетов"]);
-}
-
-function subjectTitle(subject) {
-  if (subject.title === "ЛАиАГ — билеты") return "Линейная алгебра и аналитическая геометрия";
-  return subject.title.replace(/ — билеты$/u, "");
-}
-
-function splitTicketTitle(title) {
-  const match = /^(Билет\s*№?\s*(\d+))\.\s+(.+)$/su.exec(title);
-  return match ? { label: match[1], number: match[2], title: match[3] } : { title };
 }
 
 function topicPath(subject, topic) {
@@ -113,43 +107,27 @@ function trainingLink(label, scope, id) {
 }
 
 function home() {
+  const hero = element("section", "hero");
+  const mark = element("span", "hero-mark", "∫");
+  mark.setAttribute("aria-hidden", "true");
   const topics = subjects.flatMap(subject => subject.topics);
+  hero.append(element("h1", "", "Подготовка к экзаменам"),
+    element("p", "", withCardCount(plural(topics.length, ["билет", "билета", "билетов"]), topics)), mark);
+  const list = element("div", "list");
   const learned = learnedTickets();
-  const { count, total } = studyStats(topics, learned);
-  const header = element("header", "home-header");
-  const summary = element("div", "home-progress");
-  const meter = element("progress");
-  meter.max = total || 1;
-  meter.value = count;
-  meter.setAttribute("aria-label", "Общий прогресс по билетам");
-  const tally = element("div", "home-tally");
-  tally.append(element("strong", "", String(count)), element("span", "", `/ ${total}`));
-  summary.append(element("span", "home-progress-label", "Выучено билетов"), tally, meter);
-  header.append(element("h1", "", "Подготовка к экзаменам"), summary);
-
-  const list = element("div", "list subject-list");
-  const columns = element("div", "subject-columns");
-  columns.setAttribute("aria-hidden", "true");
-  columns.append(element("span", "", "Предмет"), element("span", "", "Выучено"));
-  list.append(columns);
   for (const subject of subjects) {
-    const cards = cardTotal(subject.topics);
-    const stats = studyStats(subject.topics, learned);
-    const entry = tile(subjectTitle(subject), cards ? cardCount(cards) : "", `/subject/${subject.id}`);
-    entry.classList.add("subject-tile");
-    const progress = element("span", "subject-tally", `${stats.count} / ${stats.total}`);
-    progress.setAttribute("aria-label", `Выучено ${stats.count} из ${stats.total}`);
-    entry.insertBefore(progress, entry.lastElementChild);
-    list.append(entry);
+    list.append(tile(subject.title,
+      withCardCount(progressText(subject.topics, learned), subject.topics),
+      `/subject/${subject.id}`, subject.id));
   }
-  app.append(header, list);
+  app.append(hero, element("h2", "section-heading", "Предметы"), list);
 }
 
 function browse(subject, section) {
   const path = `/subject/${subject.id}`;
   const topics = section ? subject.topics.filter(topic => topic.section === section.id) : subject.topics;
   const sections = !section && subject.sections.length;
-  heading(section?.title || subjectTitle(subject), section ? path : "/", section ? "К разделам" : "Предметы",
+  heading(section?.title || subject.title, section ? path : "/", section ? "К разделам" : "Предметы",
     withCardCount(progressText(topics), topics));
   const actions = element("div", "actions");
   if (cardTotal(topics)) {
@@ -169,16 +147,13 @@ function browse(subject, section) {
       const status = answerLabels[topic.answerStatus];
       const detail = [status || (count ? cardCount(count) : ""), learned.has(topic.id) ? "✓ Выучено" : ""]
         .filter(Boolean).join(" · ");
-      const ticket = splitTicketTitle(topic.title);
-      const entry = tile(ticket.title, detail, `/theory/${topic.id}`, ticket.number);
-      if (ticket.label) entry.setAttribute("aria-label", [ticket.label, ticket.title, detail].filter(Boolean).join(". "));
+      const entry = tile(topic.title, detail, `/theory/${topic.id}`);
       if (learned.has(topic.id)) entry.classList.add("learned-tile");
       if (status) entry.classList.add(`answer-${topic.answerStatus}`);
       list.append(entry);
     }
   }
-  if (actions.childElementCount) app.append(actions);
-  app.append(element("h2", "index-heading", sections ? "Разделы" : section ? "Темы" : "Билеты"), list);
+  app.append(actions, element("h2", "", sections ? "Разделы" : section ? "Темы" : "Билеты"), list);
 }
 
 function markup(html, className = "", tag = "div") {
@@ -420,7 +395,7 @@ function searchPanel(article) {
   const input = element("input", "search");
   input.type = "search";
   input.id = "theory-search";
-  input.placeholder = "Слово, формула";
+  input.placeholder = "Слово или формула";
   const searchRow = element("div", "search-controls");
   const top = button("↑", "icon-button", () => window.scrollTo(0, 0));
   top.setAttribute("aria-label", "Наверх");
@@ -515,8 +490,7 @@ function searchPanel(article) {
 }
 
 function theory(subject, topic) {
-  const ticket = splitTicketTitle(topic.title);
-  heading(ticket.title, topicPath(subject, topic), subjectTitle(subject), null, ticket.label);
+  heading(topic.title, topicPath(subject, topic), subject.sections.length ? "К темам" : "К билетам");
   const status = answerLabels[topic.answerStatus];
   if (status) {
     const notice = element("aside", `answer-notice answer-${topic.answerStatus}`);
@@ -524,9 +498,9 @@ function theory(subject, topic) {
     if (topic.answerNote) notice.append(element("p", "", topic.answerNote));
     app.append(notice);
   }
-  const actions = element("div", "actions reader-actions");
-  actions.append(ticketProgressButton(topic));
+  const actions = element("div", "actions");
   if (cardTotal([topic])) actions.append(trainingLink("Начать тренировку", "topic", topic.id));
+  actions.append(ticketProgressButton(topic));
   if (!topic.blocks.length) {
     if (actions.childElementCount) app.append(actions);
     return;
@@ -534,13 +508,8 @@ function theory(subject, topic) {
   const article = theoryArticle(topic);
   const footer = element("div", "actions end-actions");
   footer.append(button("↑ Наверх", "secondary", () => window.scrollTo(0, 0)));
-  const reader = element("div", "reader");
-  const tools = element("aside", "reader-tools");
-  const content = element("div", "reader-content");
-  tools.append(actions, searchPanel(article));
-  content.append(article, footer);
-  reader.append(tools, content);
-  app.append(reader);
+  if (cardTotal([topic])) footer.append(trainingLink("Начать тренировку", "topic", topic.id));
+  app.append(actions, searchPanel(article), article, footer);
 }
 
 function plain(html) {
@@ -636,12 +605,12 @@ function renderCard() {
   inner.append(front, back);
   card.append(inner);
   const actions = element("div", "actions");
-  const flipButton = button("Перевернуть карточку", "primary", flip);
-  const ratings = element("div", "ratings");
+  const flipButton = button("🔄 Перевернуть карточку", "primary", flip);
+  const ratings = element("div", "list");
   for (const [grade, label] of [
-    ["green", "Я хорошо знаю"], ["yellow", "Я практически знаю"], ["red", "Я этого не знаю"],
+    ["green", "🟢 Я хорошо знаю"], ["yellow", "🟡 Я практически знаю"], ["red", "🔴 Я этого не знаю"],
   ]) ratings.append(button(label, `rating ${grade}`, () => rate(grade)));
-  const stop = button("Завершить тренировку", "secondary danger", finish);
+  const stop = button("🛑 Завершить тренировку", "secondary danger", finish);
   function updateFace() {
     card.classList.toggle("flipped", session.flipped);
     card.setAttribute("aria-pressed", String(session.flipped));
@@ -699,13 +668,12 @@ function result() {
   };
   heading("Результат", back, "К материалам", title);
   const panel = element("section", "panel result");
-  panel.classList.add(color);
-  const meter = element("progress");
-  meter.max = total;
-  meter.value = known;
-  meter.setAttribute("aria-label", "Выученные карточки");
-  panel.append(element("strong", "result-score", `${percent}%`), element("h2", "", feedback[color]),
-    meter, element("p", "muted", `Выучено ${known} из ${total}`));
+  const ring = element("div", `ring ${color}`);
+  ring.style.setProperty("--score", `${percent}%`);
+  ring.append(element("strong", "", `${percent}%`));
+  panel.append(ring, element("h2", "", feedback[color]),
+    element("p", "", `Выучено ${known} из ${total}`),
+    element("p", "muted", `Осталось закрепить: ${total - known}`));
   const actions = element("div", "actions");
   const repeat = link("Повторить тренировку", "primary", path);
   repeat.addEventListener("click", () => { training = null; });
@@ -865,7 +833,6 @@ function render(keepScroll = false) {
   const position = keepScroll === true ? window.scrollY : 0;
   const [view, id, sectionId] = (location.hash.slice(2) || "").split("/");
   app.replaceChildren();
-  app.dataset.view = view || "home";
   app.setAttribute("aria-busy", "false");
   const accountView = view === "profile" || view === "settings";
   for (const [elementId, active] of [["nav-home", !accountView], ["nav-profile", accountView]]) {
