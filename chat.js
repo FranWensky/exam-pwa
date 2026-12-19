@@ -1,7 +1,8 @@
 "use strict";
 
 let tutorSession, tutorGuide;
-function resetTutor() {
+function resetTutor(preserve=false) {
+  if(!preserve) tutorWorkspace={chosen:"",drafts:new Map()};
   const prior = tutorSession;
   tutorSession = null;
   prior?.dialog.close();
@@ -44,14 +45,15 @@ function tutorText(value) {
   return copy;
 }
 
-function openTutor(topic) {
+function openTutor(topic,preferred) {
   const id = topic?.id || "";
-  if (tutorSession?.id===id && tutorSession.connected===navigator.onLine) {
+  if (preferred===undefined && tutorSession?.id===id && tutorSession.connected===navigator.onLine) {
     tutorSession.dialog.showModal();
     tutorSession.refresh();
     return;
   }
-  resetTutor();
+  if(preferred!==undefined) tutorWorkspace.chosen=preferred;
+  resetTutor(true);
   const dialog = element("dialog","tutor");
   const session = tutorSession = {id,dialog,connected:navigator.onLine};
   const online = () => Boolean(accountSession && accountApi && navigator.onLine);
@@ -76,7 +78,9 @@ function openTutor(topic) {
   fresh.title = "Очистить диалог";
   const close = button("×","icon-button",()=>dialog.close());
   close.setAttribute("aria-label","Закрыть чат");
-  head.append(face,name,fresh,close);
+  head.append(face,name);
+  if(!startedOnline) head.append(fresh);
+  head.append(close);
 
   const feed = element("section","tutor-feed");
   feed.setAttribute("role","log");
@@ -111,13 +115,32 @@ function openTutor(topic) {
   confirmBar.hidden=true;
   const cancel=button("Отмена","secondary",()=>{confirmBar.hidden=true;fresh.focus();});
   const erase=button("Удалить","primary",clear);
-  confirmBar.append(element("strong","","Удалить всю переписку на всех устройствах?"),cancel,erase);
+  confirmBar.append(element("strong","","Очистить сообщения этого чата на всех устройствах?"),cancel,erase);
   syncBar.append(syncLabel,refresh);
   const older=button("Показать предыдущие сообщения","tutor-older",()=>sync(true));
   older.hidden=true;
   feed.prepend(older);
   const controls=element("div","tutor-controls");
   if (startedOnline) controls.append(syncBar,confirmBar);
+  let threads;
+  if(startedOnline) {
+    dialog.classList.add("with-threads");
+    name.lastChild.prepend("Фкадик · ");
+    threads=threadPanel({
+      dialog,token,current:()=>current(),title:name.firstChild,
+      refresh:()=>sync(),
+      choose:(key,removed=false)=>{
+        if(!current()) return;
+        if(!removed && threads.key) tutorWorkspace.drafts.set(threads.key,field.value);
+        if(dialog.open) openTutor(topic,key);
+        else {tutorWorkspace.chosen=key;resetTutor(true);}
+      },
+      clear:()=>fresh.click()
+    });
+    head.prepend(threads.open);
+    close.before(threads.quick);
+    dialog.append(threads.panel);
+  }
   dialog.append(head,controls,feed,form);
   document.body.append(dialog);
 
@@ -200,9 +223,17 @@ function openTutor(topic) {
     const {makeGuide}=await import("./guide.js");
     if(!current()) return;
     tutorGuide ??= makeGuide(subjects);
+    if(!back) await threads.load();
+    if(!current()) return;
+    if(!threads.ready) return;
+    if(revision===null && !field.value && threads.key) {
+      field.value=tutorWorkspace.drafts.get(threads.key) || "";
+      resize();
+    }
+    if(!threads.key) {revision=0;synced();return;}
     for(let page=0;page<6;page++) {
       const query=back ? "?before="+oldest : cursor ? "?after="+cursor : "";
-      const result=await requestAccount("/assistant/history"+query,{token});
+      const result=await requestAccount("/assistant/history?chat="+threads.key+(query ? "&"+query.slice(1) : ""),{token});
       if(!current()) return;
       if(revision!==null && revision!==result.revision) {
         restart(result.revision);
@@ -234,6 +265,7 @@ function openTutor(topic) {
     polling=readPages(back).catch(error=>{
       if(!current()) return;
       if(error.status===401) {
+        threads.forget();
         restart(null);
         status("Для синхронизации войди снова",true);
       } else status("Не удалось обновить чат",true);
@@ -249,9 +281,10 @@ function openTutor(topic) {
     updateButtons();
     try {
       status("Удаляю переписку…");
-      const result=await requestAccount("/assistant/history",{method:"PUT",token,data:{revision,lastId:newest}});
+      const result=await requestAccount("/assistant/history",{method:"PUT",token,data:{chat:threads.key,revision,lastId:newest}});
       if(!current()) return;
       restart(result.revision);
+      await threads.load();
       synced();
     } catch(error) {
       if(!current()) return;
@@ -317,11 +350,12 @@ function openTutor(topic) {
       if (busy || clearing || !current() || !dialog.open) return;
     }
     busy=true;
-    const remote=aiAvailable && online() && revision!==null;
+    const remote=aiAvailable && online() && revision!==null && threads?.ready;
     mode();
     confirmBar.hidden=true;
     welcome.remove();
     field.value="";
+    if(threads?.key) tutorWorkspace.drafts.delete(threads.key);
     resize();
     const mine=addMessage(question,"tutor-mine");
     const item=addMessage(remote?"Читаю билеты и готовлю ответ…":"Ищу в билетах…","tutor-wait");
@@ -337,7 +371,9 @@ function openTutor(topic) {
       tutorGuide ??= makeGuide(subjects);
       let reply,reason="";
       if(remote) {
-        const data={question,topic:id,previousId,previous,revision};
+        const chat=await threads.ensure();
+        if(!current()) return;
+        const data={question,topic:id,previousId,previous,revision,chat};
         if(new TextEncoder().encode(JSON.stringify(data)).length>4096) data.previous="";
         status("Жду ответа Фкадика…");
         try {
@@ -352,7 +388,7 @@ function openTutor(topic) {
             field.value=question;
             return;
           }
-          if(error.status===401) {restart(null);status("Войди снова для синхронизации",true);return;}
+          if(error.status===401) {threads.forget();restart(null);status("Войди снова для синхронизации",true);return;}
           reason=error.status===429 ? "Достигнут лимит запросов. Попробуй позже." : "ИИ сейчас недоступен.";
           status("Проверь синхронизацию чата",true);
         }
@@ -362,6 +398,7 @@ function openTutor(topic) {
         drawReply(item,row,reason);
         record(row,mine);
         synced();
+        threads.load().catch(()=>{if(current())status("Обнови список чатов",true);});
       } else {
         const {matches,clarify}=lookup(tutorGuide,question,id,previousId);
         const text=matches[0]?.text || "";
@@ -379,6 +416,7 @@ function openTutor(topic) {
       resize();
       mode();
       if(conflict) {
+        mine.remove();item.remove();
         await sync();
         if(current()) status("Чат обновился. Отправь вопрос ещё раз.",true);
       } else if(item.isConnected) feed.scrollTop=Math.min(feed.scrollHeight,item.offsetTop-16);

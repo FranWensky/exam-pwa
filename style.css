@@ -734,3 +734,55 @@ body:has(.tutor[open]) {overflow:hidden}
   .tutor-name small {font-size:.755rem}
   .tutor-confirm strong {flex-basis:100%}
 }
+
+/* Фкадик · список диалогов */
+.tutor.with-threads {width:min(54rem,96vw);height:min(45rem,93dvh)}
+.tutor.with-threads[open] {grid-template-columns:16.5rem minmax(0,1fr)}
+.with-threads > :not(.threads) {grid-column:2;min-width:0}
+.with-threads .tutor-name {min-width:0;grid-template-columns:minmax(0,1fr)}
+.with-threads .tutor-name :is(strong,small),.thread-pick span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.threads {grid-column:1;grid-row:1/-1;background:var(--paper);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding:1.25rem .75rem .8rem;gap:.8rem}
+.threads-bar {display:flex;align-items:center;justify-content:space-between;padding:.25rem .5rem;font-size:1.05rem}
+.threads-new {font-size:.94rem;min-height:2.8rem;border-radius:.9rem}
+.threads-note {color:var(--red-ink);padding:0 .45rem}
+.threads-note:empty {display:none}
+.threads-list {overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.28rem;min-height:0;flex:1}
+.thread-row {display:grid;grid-template-columns:minmax(0,1fr) 2.45rem;border-radius:.9rem;padding:.2rem;align-items:center}
+.thread-row:hover {background:var(--bg)}
+.thread-row:has([aria-current=true]) {background:var(--soft);color:var(--accent)}
+.thread-pick,.thread-more,.thread-tools button {border:0;background:transparent;color:inherit;text-align:left;border-radius:.68rem}
+.thread-pick {padding:.6rem;min-width:0;display:grid;gap:.22rem}
+.thread-pick span {font-weight:600;font-size:.92rem;line-height:1.38}
+.thread-pick small {color:var(--muted);font-size:.76rem}
+.thread-more {height:2.45rem;text-align:center;padding:0;letter-spacing:.07em;color:var(--muted)}
+.thread-more:hover,.thread-more[aria-expanded=true] {color:var(--accent);background:var(--paper)}
+.thread-tools {grid-column:1/-1;margin:.12rem;display:flex;flex-wrap:wrap;gap:.18rem;padding:.4rem;border:1px solid var(--line);background:var(--paper);box-shadow:var(--shadow);border-radius:.9rem;color:var(--text);min-width:0}
+.thread-tools button {font-size:.84rem;padding:.58rem .55rem;font-weight:550;flex:1 0 auto;min-height:2.35rem}
+.thread-tools button:hover {background:var(--bg)}
+.thread-tools .thread-danger {color:var(--red-ink)}
+.thread-tools input {width:100%;min-width:0;padding:.58rem;font-size:1rem}
+.thread-tools p {margin:.3rem;font-size:.875rem;overflow-wrap:anywhere;line-height:1.48}
+.threads-bar .text-button,.tutor .threads-open,.tutor .threads-quick {display:none}
+@media (max-width:760px) {
+  .tutor.with-threads[open] {grid-template-columns:minmax(0,1fr);width:min(35rem,96vw)}
+  .with-threads > :not(.threads) {grid-column:1}
+  .threads,.show-threads > :not(.threads) {display:none}
+  .show-threads .threads {display:flex;padding:calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom));border:0}
+  .threads-bar .text-button,.tutor .threads-open,.tutor .threads-quick {display:inline-flex}
+  .tutor .threads-quick {font-size:1.4rem;line-height:1}
+  .tutor .threads-open {font-size:.9rem;padding:.35rem}
+  .with-threads .tutor-head {gap:.4rem}
+  .with-threads .tutor-name strong {font-size:1rem}
+  .with-threads .tutor-name small {font-size:.74rem}
+  .thread-tools button {font-size:.91rem;min-height:2.7rem}
+}
+@media (max-width:550px) {
+  .tutor.with-threads[open] {width:100%;height:100dvh}
+  .with-threads .tutor-head {padding-inline:.65rem}
+  .with-threads .tutor-head .mascot-art {width:2.35rem}
+  .with-threads .tutor-head .icon-button {width:2.2rem;height:2.2rem;min-height:2.2rem}
+  .with-threads .tutor-status {font-size:.76rem}
+}
+@media (max-width:369px) {
+  .with-threads .tutor-head .mascot-pet {display:none}
+}

@@ -125,11 +125,12 @@ async function accountData(env, user) {
   return { profile: profile(user), learned, library: lists };
 }
 
-async function startSession(env, user) {
+async function startSession(env, user, first=false) {
   const token = randomHex(32);
   const tokenHash = await digest(token);
   const time = now();
   await env.DB.batch([
+    ...(first ? [statement(env, "INSERT OR IGNORE INTO tutor_chats(user_id,chat_id,created_at) VALUES (?,'main',?)",user.id,Date.now())] : []),
     statement(env, "DELETE FROM sessions WHERE expires_at <= ?", time),
     statement(env, "DELETE FROM auth_limits WHERE expires_at <= ?", time),
     statement(env, "INSERT INTO sessions VALUES (?, ?, ?)", tokenHash, user.id, time + sessionDuration),
@@ -158,7 +159,7 @@ async function signIn(request, env, registration) {
       ON CONFLICT(login) DO NOTHING RETURNING *
     `, login, name || login, salt, hash).first();
     if (!user) throw new RequestError(409, "Этот логин недоступен.");
-    return startSession(env, user);
+    return startSession(env, user, true);
   }
 
   await limit(env, `login:${login}`, 15, 900);
@@ -170,14 +171,15 @@ async function signIn(request, env, registration) {
   if (!equalHash(actual, expected || "0".repeat(64)) || !expected) {
     throw new RequestError(401, "Неверный логин или пароль.");
   }
-  if (administrator && !user) {
+  const firstLogin = administrator && !user;
+  if (firstLogin) {
     await statement(env, `
       INSERT INTO users (login, display_name, is_admin) VALUES (?, ?, 1)
       ON CONFLICT(login) DO NOTHING
     `, adminLogin, "Fran").run();
     user = await statement(env, "SELECT * FROM users WHERE login = ?", adminLogin).first();
   }
-  return startSession(env, user);
+  return startSession(env, user, firstLogin);
 }
 
 async function currentSession(request, env) {
@@ -197,7 +199,65 @@ async function config(env) {
   return { snow: Boolean(row.snow), announcement: row.announcement };
 }
 
-const revisionSQL = "COALESCE((SELECT revision FROM tutor_revisions WHERE user_id=?),0)";
+const revisionSQL = "(SELECT revision FROM tutor_chats WHERE user_id=? AND chat_id=?)";
+function chatKey(value="main") {
+  if(typeof value!=="string" || !/^(?:main|[a-f0-9]{32})$/.test(value)) {
+    throw new RequestError(400,"Проверьте выбранный чат.");
+  }
+  return value;
+}
+
+async function chatList(request,env,userId) {
+  const offset=Number(new URL(request.url).searchParams.get("offset") || 0);
+  if(!validCounter(offset)) throw new RequestError(400,"Некорректная страница.");
+  const {results}=await statement(env,`
+    SELECT c.chat_id AS id, c.version, c.revision,
+      COALESCE(c.title, (SELECT substr(question,1,60) FROM tutor_messages
+        WHERE user_id=c.user_id AND chat_id=c.chat_id ORDER BY id LIMIT 1), 'Новый чат') AS title,
+      COALESCE(m.created_at,c.created_at) AS updated, COALESCE(m.id,0) AS lastId
+    FROM tutor_chats c LEFT JOIN tutor_messages m ON m.id=(
+      SELECT MAX(id) FROM tutor_messages WHERE user_id=c.user_id AND chat_id=c.chat_id
+    ) WHERE c.user_id=? ORDER BY updated DESC,c.rowid DESC LIMIT 51 OFFSET ?
+  `,userId,offset).all();
+  return {chats:results.slice(0,50),more:results.length>50};
+}
+
+async function manageChat(request, env, userId) {
+  const data=await body(request);
+  if(request.method==="POST") {
+    if(Object.keys(data).length) throw new RequestError(400,"Некорректный запрос.");
+    const id=randomHex(16);
+    await statement(env,"INSERT INTO tutor_chats (user_id,chat_id,created_at) VALUES (?,?,?)",
+      userId,id,Date.now()).run();
+    return {id};
+  }
+  const {action,title,version,lastId}=data;
+  if(!data.chat || !validCounter(version)) throw new RequestError(400,"Проверьте версию чата.");
+  const chat=chatKey(data.chat);
+  if(action==="rename") {
+    if(typeof title!=="string" || !title.trim() || title.length>80 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(title)) {
+      throw new RequestError(400,"Введите название от 1 до 80 символов.");
+    }
+    const row=await statement(env,`UPDATE tutor_chats SET title=?,version=version+1
+      WHERE user_id=? AND chat_id=? AND version=? RETURNING version,title`,title.trim(),userId,chat,version).first();
+    if(!row) staleHistory();
+    return row;
+  }
+  if(action==="delete" && validCounter(lastId)) {
+    // Atomically remove only this chat. A newer title or message invalidates the confirmation.
+    const [change]=await env.DB.batch([
+      statement(env,`DELETE FROM tutor_chats WHERE user_id=? AND chat_id=? AND version=?
+        AND ?=COALESCE((SELECT MAX(id) FROM tutor_messages WHERE user_id=? AND chat_id=?),0)`,
+        userId,chat,version,lastId,userId,chat),
+      statement(env,`DELETE FROM tutor_messages WHERE user_id=? AND chat_id=? AND NOT EXISTS
+        (SELECT 1 FROM tutor_chats WHERE user_id=? AND chat_id=?)`,userId,chat,userId,chat)
+    ]);
+    if(!(change.meta?.changes ?? change.changes)) staleHistory();
+    return {ok:true};
+  }
+  throw new RequestError(400,"Неизвестное действие с чатом.");
+}
+
 function validCounter(value) {
   return Number.isSafeInteger(value) && value>=0;
 }
@@ -207,6 +267,7 @@ function staleHistory() {
 
 async function history(request, env, userId) {
   const params=new URL(request.url).searchParams;
+  const chat=chatKey(params.get("chat") ?? undefined);
   const before=Number(params.get("before") ?? Number.MAX_SAFE_INTEGER);
   const after=Number(params.get("after") ?? 0);
   if (!validCounter(before) || !validCounter(after) || after>=before) {
@@ -216,9 +277,10 @@ async function history(request, env, userId) {
   const {results}=await statement(env,`
     SELECT s.revision, m.id, m.topic, m.question, m.kind, m.answer, m.sources, m.created_at AS created
     FROM (SELECT ${revisionSQL} AS revision) s
-    LEFT JOIN tutor_messages m ON m.user_id=? AND m.id<? AND m.id>?
+    LEFT JOIN tutor_messages m ON m.user_id=? AND m.chat_id=? AND m.id<? AND m.id>?
     ORDER BY m.id ${after ? "ASC" : "DESC"} LIMIT 13
-  `,userId,userId,before,after).all();
+  `,userId,chat,userId,chat,before,after).all();
+  if(results[0].revision===null) staleHistory();
   const items=results.slice(0,12).filter(row=>row.id).map(({revision,sources,...item})=>({
     ...item, sources:JSON.parse(sources)
   }));
@@ -226,26 +288,28 @@ async function history(request, env, userId) {
 }
 
 async function clearHistory(request, env, userId) {
-  const {revision,lastId}=await body(request);
+  const {revision,lastId,chat:key}=await body(request);
+  const chat=chatKey(key);
   if (!validCounter(revision) || !validCounter(lastId)) {
     throw new RequestError(400,"Проверьте версию переписки.");
   }
   // A stale device cannot clear a newer conversation. D1 batches are atomic.
   const [change]=await env.DB.batch([
-    statement(env,`
-      INSERT INTO tutor_revisions(user_id,revision)
-      SELECT ?,?+1 WHERE ?=${revisionSQL}
-        AND ?=COALESCE((SELECT MAX(id) FROM tutor_messages WHERE user_id=?),0)
-      ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision
-    `,userId,revision,revision,userId,lastId,userId),
-    statement(env,`DELETE FROM tutor_messages WHERE user_id=? AND revision<${revisionSQL}`,userId,userId)
+    statement(env,`UPDATE tutor_chats SET revision=revision+1,version=version+1
+      WHERE user_id=? AND chat_id=? AND revision=?
+      AND ?=COALESCE((SELECT MAX(id) FROM tutor_messages WHERE user_id=? AND chat_id=?),0)`,
+      userId,chat,revision,lastId,userId,chat),
+    statement(env,`DELETE FROM tutor_messages WHERE user_id=? AND chat_id=? AND revision<${revisionSQL}`,
+      userId,chat,userId,chat)
   ]);
   if (!(change.meta?.changes ?? change.changes)) staleHistory();
   return {revision:revision+1};
 }
 
 async function answerTutor(request,env,user) {
-  const {revision,...fields}=await body(request);
+  const {revision,chat:key,...fields}=await body(request);
+  const chat=chatKey(key);
+  if(key!==undefined && revision===undefined) staleHistory();
   const input=validateInput(fields);
   if (!input || (revision!==undefined && !validCounter(revision))) {
     throw new RequestError(400,"Проверьте вопрос и выбранный билет.");
@@ -259,18 +323,18 @@ async function answerTutor(request,env,user) {
     await limit(env,"fcadik:user:"+user.id,24,86400);
   }
   if (revision!==undefined) {
-    const state=await statement(env,`SELECT ${revisionSQL} AS revision`,user.id).first();
+    const state=await statement(env,`SELECT ${revisionSQL} AS revision`,user.id,chat).first();
     if (revision!==state.revision) staleHistory();
   }
   const reply=await assist(input,env.AI,env.DB,admin);
   // Older clients promised tab-only conversations and do not send a revision.
   if (revision===undefined) return reply;
   const saved=await statement(env,`
-    INSERT INTO tutor_messages(user_id,revision,topic,question,kind,answer,sources,created_at)
-    SELECT ?,?,?,?,?,?,?,? WHERE ?=${revisionSQL}
+    INSERT INTO tutor_messages(user_id,chat_id,revision,topic,question,kind,answer,sources,created_at)
+    SELECT ?,?,?,?,?,?,?,?,? WHERE ?=${revisionSQL}
     RETURNING id,created_at AS created
-  `,user.id,revision,input.topic,input.question,reply.kind,reply.answer ?? reply.excerpt,
-    JSON.stringify(reply.sources),Date.now(),revision,user.id).first();
+  `,user.id,chat,revision,input.topic,input.question,reply.kind,reply.answer ?? reply.excerpt,
+    JSON.stringify(reply.sources),Date.now(),revision,user.id,chat).first();
   if (!saved) staleHistory();
   return {...reply,...saved};
 }
@@ -281,10 +345,12 @@ async function route(request, env, path) {
   if (method === "POST" && (path === "/register" || path === "/login")) {
     return signIn(request, env, path === "/register");
   }
-  if (!["/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
+  if (!["/assistant/chats", "/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
     throw new RequestError(404, "Страница не найдена.");
   }
   const { hash, user } = await currentSession(request, env);
+  if (path === "/assistant/chats" && method === "GET") return chatList(request,env,user.id);
+  if (path === "/assistant/chats" && ["POST","PUT"].includes(method)) return manageChat(request,env,user.id);
   if (method === "GET" && path === "/assistant/history") return history(request,env,user.id);
   if (method === "PUT" && path === "/assistant/history") return clearHistory(request,env,user.id);
   if (method === "POST" && path === "/assistant") return answerTutor(request,env,user);
