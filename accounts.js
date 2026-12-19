@@ -1,6 +1,6 @@
 "use strict";
 
-const accountApi = document.querySelector('meta[name="sessia-api"]')?.content.trim();
+const accountApi = location.hostname === "franwensky.github.io" && document.querySelector('meta[name="sessia-api"]')?.content.trim();
 const accountKey = "sessia.session.v1";
 const guestKey = "sessia.guest-progress.v1";
 const appearanceKey = "sessia.appearance.v1";
@@ -100,7 +100,9 @@ function ticketProgressButton(topic) {
   });
   function update() {
     const marked = learnedTickets().has(topic.id);
-    control.textContent = marked ? "✓ Выучено · снять отметку" : "Отметить как выученный";
+    control.textContent = marked ? "Выучено" : "Отметить как выученный";
+    control.prepend(icon("check"));
+    control.title = marked ? "Снять отметку" : "Отметить как выученный";
     control.setAttribute("aria-pressed", String(marked));
   }
   update();
@@ -188,24 +190,31 @@ function profilePage() {
   } else if (accountApi) {
     app.append(credentialsForm());
   } else {
-    app.append(element("p", "muted", "Вход пока недоступен. Отметки сохраняются на этом устройстве."));
+    const notice = element("section", "panel account-panel");
+    const login = element("a", "primary", "Войти на основном сайте");
+    login.href = "https://franwensky.github.io/exam-pwa/#/profile";
+    notice.append(element("p", "", "Здесь прогресс сохраняется на устройстве. Для синхронизации используйте основной сайт."), login);
+    app.append(notice);
   }
   const progress = element("section", "panel profile-progress");
   progress.append(element("h2", "", session ? "Мой прогресс" : "Прогресс на этом устройстве"));
   const learned = learnedTickets();
   for (const subject of subjects) {
     const { total, count } = studyStats(subject.topics, learned);
-    const row = link("", "profile-subject", `/subject/${subject.id}`);
+    const row = link("", "profile-subject subject-" + subject.id, `/subject/${subject.id}`);
     const meter = element("progress");
     meter.max = total || 1;
     meter.value = count;
     meter.setAttribute("aria-label", `Прогресс по предмету «${subject.title}»`);
     const percent = total ? Math.round(count / total * 100) : 0;
-    row.append(element("strong", "", subject.title), meter,
+    row.append(element("strong", "", subjectName(subject)), meter,
       element("span", "muted", `Выучено ${count} из ${total} · ${percent}%`));
     progress.append(row);
   }
   app.append(progress);
+  const offline = element("p", "muted", offlineMessage);
+  offline.id = "offline-status";
+  progress.append(offline);
 }
 
 function applyAppearance() {

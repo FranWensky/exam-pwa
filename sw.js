@@ -2,9 +2,10 @@
 
 const scope = self.registration.scope;
 const prefix = `sessia:${scope}:`;
-const cacheName = `${prefix}31`;
+const cacheName = `${prefix}32`;
 const paths = [
   "./", "./index.html", "./style.css", "./accounts.js", "./app.js", "./data.json",
+  "./subjects.webp", "./fonts/cyrillic.woff2", "./fonts/latin.woff2",
   "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png",
 ];
 const assets = new Set(paths.map(path => new URL(path, scope).href));

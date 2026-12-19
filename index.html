@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-O+ytwdV9ELggzK6/VHnK+CJGMMwjgJa61Kxl71fMz9o='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f4fa">
+  <meta name="theme-color" content="#f7f8fb">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Сессия">
@@ -19,6 +19,7 @@
       if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
     } catch {}
   </script>
+  <link rel="preload" href="./fonts/cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
   <meta name="sessia-api" content="https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev/">
   <script src="./accounts.js" defer></script>
@@ -27,20 +28,24 @@
 <body>
   <div class="shell">
     <header class="topbar">
+      <div class="bar">
       <a class="brand" href="#/" aria-label="Сессия, главная">
         <img src="./icon-192.png" alt="" width="36" height="36">
         <span>Сессия</span>
       </a>
+      <nav class="dock" aria-label="Навигация">
+        <a id="nav-home" href="#/">Предметы</a>
+        <a id="nav-practice" href="#/practice">Тренировка</a>
+        <a id="nav-saved" href="#/saved">Закладки</a>
+        <a id="nav-profile" href="#/profile">Профиль</a>
+      </nav>
       <button id="theme" class="icon-button" type="button" aria-label="Переключить тему"></button>
+      </div>
     </header>
     <aside id="site-announcement" class="site-announcement" hidden></aside>
     <main id="app" aria-busy="true">
       <p class="empty" role="status">Загружаем материалы…</p>
     </main>
-    <nav class="dock" aria-label="Навигация">
-      <a id="nav-home" href="#/"><span class="dock-icon" aria-hidden="true">▦</span> Предметы</a>
-      <a id="nav-profile" href="#/profile"><span class="dock-icon" aria-hidden="true">◉</span> Профиль</a>
-    </nav>
   </div>
   <noscript>Включите JavaScript, чтобы открыть материалы и карточки.</noscript>
 </body>

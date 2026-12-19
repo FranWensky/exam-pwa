@@ -4,7 +4,6 @@ const app = document.getElementById("app");
 const themeButton = document.getElementById("theme");
 const darkMedia = matchMedia("(prefers-color-scheme: dark)");
 const customKey = "sessia.cards.v1";
-const symbols = { 1: "∫", 2: "λ", 3: "{ }", 4: "C#" };
 const answerLabels = { missing: "Нет ответа в исходнике", partial: "Неполный ответ в исходнике" };
 const formatting = document.createElement("template");
 let subjects = [];
@@ -35,8 +34,8 @@ function link(text, className, path) {
 
 function setTheme(value, persist = false) {
   document.documentElement.dataset.theme = value;
-  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#141322" : "#f4f4fa";
-  themeButton.textContent = value === "dark" ? "☀" : "☾";
+  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#14161e" : "#f7f8fb";
+  themeButton.replaceChildren(icon(value === "dark" ? "sun" : "moon"));
   themeButton.setAttribute("aria-label", value === "dark" ? "Включить светлую тему" : "Включить тёмную тему");
   if (persist) {
     try { localStorage.setItem("sessia.theme", value); } catch {}
@@ -50,24 +49,8 @@ function toggleTheme() {
 setTheme(document.documentElement.dataset.theme || (darkMedia.matches ? "dark" : "light"));
 themeButton.addEventListener("click", toggleTheme);
 
-function tile(title, detail, path, subject) {
-  const anchor = link("", subject ? "tile subject-tile" : "tile", path);
-  if (subject) {
-    const symbol = element("span", `symbol subject-${subject}`, symbols[subject]);
-    symbol.setAttribute("aria-hidden", "true");
-    anchor.append(symbol);
-  }
-  const label = element("span");
-  label.append(element("span", "tile-title", title));
-  if (detail) label.append(element("span", "tile-meta", detail));
-  const arrow = element("span", "chevron", "›");
-  arrow.setAttribute("aria-hidden", "true");
-  anchor.append(label, arrow);
-  return anchor;
-}
-
 function heading(title, backPath, backTitle, subtitle) {
-  if (backPath) app.append(link(`‹ ${backTitle}`, "back", backPath));
+  if (backPath) { const back = link(backTitle, "back", backPath); back.prepend(icon("back")); app.append(back); }
   const header = element("header", "page-header");
   header.append(element("h1", "", title));
   if (subtitle) header.append(element("p", "", subtitle));
@@ -106,55 +89,268 @@ function trainingLink(label, scope, id) {
   return anchor;
 }
 
-function home() {
-  const hero = element("section", "hero");
-  const mark = element("span", "hero-mark", "∫");
-  mark.setAttribute("aria-hidden", "true");
-  const topics = subjects.flatMap(subject => subject.topics);
-  hero.append(element("h1", "", "Подготовка к экзаменам"),
-    element("p", "", withCardCount(plural(topics.length, ["билет", "билета", "билетов"]), topics)), mark);
-  const list = element("div", "list");
-  const learned = learnedTickets();
-  for (const subject of subjects) {
-    list.append(tile(subject.title,
-      withCardCount(progressText(subject.topics, learned), subject.topics),
-      `/subject/${subject.id}`, subject.id));
-  }
-  app.append(hero, element("h2", "section-heading", "Предметы"), list);
+function icon(name) {
+  const paths = {
+    grid:'M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm11 0h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zm11 0h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
+    cards:'M5 10h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM5 6.5h14M8 3h8',
+    bookmark:'M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21z',
+    user:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4.5 21v-1a6 5 0 0 1 6-5h3a6 5 0 0 1 6 5v1',
+    moon:'M20.9 13A9 9 0 0 1 11 3a9 9 0 1 0 9.9 10z',
+    sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+    book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
+    search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+    check:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',
+    dice:'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM8 8h.4v.4H8zM15.6 8h.4v.4h-.4zM8 16h.4v-.4H8zM15.6 16h.4v-.4h-.4zM11.8 12h.4v.4h-.4z',
+    back:'m14 6-6 6 6 6', up:'m6 15 6-6 6 6', down:'m6 9 6 6 6-6'
+  };
+  return markup('<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>', 'glyph','span');
 }
 
-function browse(subject, section) {
-  const path = `/subject/${subject.id}`;
-  const topics = section ? subject.topics.filter(topic => topic.section === section.id) : subject.topics;
-  const sections = !section && subject.sections.length;
-  heading(section?.title || subject.title, section ? path : "/", section ? "К разделам" : "Предметы",
-    withCardCount(progressText(topics), topics));
-  const actions = element("div", "actions");
-  if (cardTotal(topics)) {
-    actions.append(trainingLink(section ? "Учить весь раздел" : "Учить весь предмет",
-      section ? "section" : "subject", section?.id || subject.id));
-  }
-  const list = element("div", "list");
-  if (sections) {
-    for (const item of subject.sections) {
-      const sectionTopics = subject.topics.filter(topic => topic.section === item.id);
-      list.append(tile(item.title, topicCount(subject, sectionTopics.length), `${path}/${item.id}`));
-    }
-  } else {
-    const learned = learnedTickets();
-    for (const topic of topics) {
-      const count = cardTotal([topic]);
-      const status = answerLabels[topic.answerStatus];
-      const detail = [status || (count ? cardCount(count) : ""), learned.has(topic.id) ? "✓ Выучено" : ""]
-        .filter(Boolean).join(" · ");
-      const entry = tile(topic.title, detail, `/theory/${topic.id}`);
-      if (learned.has(topic.id)) entry.classList.add("learned-tile");
-      if (status) entry.classList.add(`answer-${topic.answerStatus}`);
-      list.append(entry);
-    }
-  }
-  app.append(actions, element("h2", "", sections ? "Разделы" : section ? "Темы" : "Билеты"), list);
+function subjectName(s) {
+  return ({1:"Математический анализ", 2:"Линейная алгебра и аналитическая геометрия", 4:"ОКПрог"})[s.id] || s.title;
 }
+function shortName(s) {
+  return ({1:"Матанализ",2:"ЛАиАГ",3:"ОАиП",4:"ОКПрог"})[s.id] || s.title;
+}
+function ticketLabel(topic) { return topic.title.split(".")[0]; }
+function topicTitle(topic) { return topic.title.replace(/^Билет № \d+\.\s*/,""); }
+function shelf(type) { return "sessia." + type + "." + (accountSession ? "user." + accountSession.profile.login : "guest"); }
+function savedIds(type) {
+  const ids = readLocal(shelf(type), []);
+  return Array.isArray(ids) ? ids.filter(id => topicIndex.has(id)) : [];
+}
+function remember(topic) {
+  storeLocal(shelf("recent"), [topic.id,...savedIds("recent").filter(id=>id!==topic.id)].slice(0,3));
+}
+function bookmarkButton(topic, full = false) {
+  const control = button("", full ? "secondary bookmark" : "icon-button bookmark", () => {
+    const ids = savedIds("saved");
+    const updated = ids.includes(topic.id) ? ids.filter(id=>id!==topic.id) : [topic.id,...ids];
+    storeLocal(shelf("saved"), updated);
+    if (app.dataset.page === "saved") render(true);
+    else update();
+  });
+  function update() {
+    const on = savedIds("saved").includes(topic.id);
+    control.replaceChildren(icon("bookmark"));
+    if (full) control.append(on ? "В закладках" : "В закладки");
+    control.title = on ? "Убрать из закладок" : "Добавить в закладки";
+    control.setAttribute("aria-label",control.title+" · "+ticketLabel(topic));
+    control.setAttribute("aria-pressed",String(on));
+  }
+  update();
+  return control;
+}
+
+function ticketRow({subject,topic}, mixed = false) {
+  const row = element("div", "ticket-row subject-"+subject.id);
+  const a = link("", "ticket", "/theory/"+topic.id);
+  const meta = element("span","row-meta");
+  meta.append(element("strong","",ticketLabel(topic)));
+  if (mixed) meta.append(element("span","",shortName(subject)));
+  if (learnedTickets().has(topic.id)) meta.append(element("span","done","Выучено"));
+  if (answerLabels[topic.answerStatus]) meta.append(element("span","answer-"+topic.answerStatus,answerLabels[topic.answerStatus]));
+  const cards = cardTotal([topic]);
+  if (cards) meta.append(element("span","",cardCount(cards)));
+  a.append(meta, element("span","row-title",topicTitle(topic)));
+  row.append(a, bookmarkButton(topic));
+  return row;
+}
+
+function neighbours(subject, topic) {
+  const nav = element("div","neighbours");
+  const i = subject.topics.indexOf(topic);
+  for (const [other,label] of [[subject.topics[i-1],"Предыдущий"],[subject.topics[i+1],"Следующий"]]) {
+    const slot = element("div");
+    if (other) {
+      const a = link("", "panel","/theory/"+other.id);
+      a.append(element("span","muted",label+" билет № "+ticketLabel(other).split(" ").at(-1)),element("strong","",topicTitle(other)));
+      slot.append(a);
+    }
+    nav.append(slot);
+  }
+  return nav;
+}
+
+function librarySearch(placeholder) {
+  const field = element("label","library-search");
+  const input = element("input");
+  input.type = "search";
+  input.placeholder = placeholder;
+  input.setAttribute("aria-label",placeholder);
+  field.append(icon("search"),input,element("kbd","","/"));
+  input.addEventListener("keydown",event=>{
+    if(event.key==="Escape") { input.value=""; input.dispatchEvent(new Event("input")); input.blur(); }
+  });
+  return {field,input};
+}
+document.addEventListener("keydown", event=>{
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.matches("input,textarea,select") || document.querySelector("dialog[open]")) return;
+  if (event.key==="/" || event.code==="Slash") {
+    const input = document.querySelector(".library-search input, #theory-search");
+    if (input) { event.preventDefault(); input.focus(); }
+  }
+});
+function normalized(text) { return text.toLowerCase().replaceAll("ё","е").replace(/№\s*/g,"").trim(); }
+function matches(entry, query) {
+  const {subject,topic} = entry;
+  const key = normalized(query);
+  if (!key) return true;
+  if (/^(билет\s*)?\d+$/.test(key)) return normalized(ticketLabel(topic))==="билет "+key.match(/\d+$/)[0];
+  const title = normalized([topic.title,subjectName(subject),shortName(subject)].join(" "));
+  return key.split(/\s+/).every(word=>/^\d+$/.test(word) ? normalized(ticketLabel(topic)) === "билет "+word : title.includes(word));
+}
+
+function course(subject) {
+  const a = link("", "course subject-"+subject.id, "/subject/"+subject.id);
+  const {count,total} = studyStats(subject.topics);
+  const percent = total ? Math.round(count/total*100) : 0;
+  const illustration = element("div","cover");
+  illustration.setAttribute("aria-hidden","true");
+  const info = element("div","course-info");
+  info.append(icon("book"),topicCount(subject,total));
+  const n = cardTotal(subject.topics);
+  if(n) info.append(icon("cards"),cardCount(n));
+  const meter = element("progress");
+  meter.max = total || 1;
+  meter.value = count;
+  meter.setAttribute("aria-label","Выученные билеты");
+  const summary = element("div","summary");
+  summary.append(element("span","","Выучено "+count+" из "+total),element("strong","",percent+"%"),meter);
+  a.append(illustration,element("h2","",subjectName(subject)),info,summary);
+  return a;
+}
+
+function drawPanel(subject) {
+  const panel = element("section","draw panel");
+  const label = element("h2","","Случайный билет");
+  const select = element("select");
+  select.setAttribute("aria-label","Предмет для случайного билета");
+  select.append(new Option("Все предметы",""));
+  for (const item of subjects) select.append(new Option(shortName(item),item.id));
+  if (subject) select.value=subject.id;
+  const draw = button("Вытянуть билет","primary",()=>{
+    const choices = [...topicIndex.values()].filter(e=>(!select.value || select.value===e.subject.id) && e.topic.blocks.length);
+    if(choices.length) location.hash="/theory/"+choices[Math.floor(Math.random()*choices.length)].topic.id;
+  });
+  panel.append(icon("dice"),label,select,draw);
+  return panel;
+}
+function home() {
+  const intro = element("header","intro");
+  const title = element("div");
+  const topics = subjects.flatMap(s=>s.topics);
+  const stats = element("div","stats");
+  stats.append(icon("book"),topicCount(subjects[0],topics.length),icon("cards"),cardCount(cardTotal(topics)));
+  title.append(element("h1","","Мои предметы"), stats);
+  const {field,input} = librarySearch("Поиск по билетам");
+  intro.append(title,field);
+  const grid = element("div","courses");
+  for (const subject of subjects) grid.append(course(subject));
+  const content = element("div");
+  content.append(grid,drawPanel());
+  const recent = savedIds("recent");
+  if (recent.length) {
+    const list = element("div","tickets");
+    for (const id of recent) list.append(ticketRow(topicIndex.get(id),true));
+    content.append(element("h2","section-heading","Недавно открытые"),list);
+  }
+  const results = element("section");
+  results.hidden=true;
+  const count = element("h2","section-heading");
+  count.setAttribute("aria-live","polite");
+  const found = element("div","tickets");
+  results.append(count,found);
+  input.addEventListener("input",()=>{
+    const query=input.value.trim();
+    history.replaceState({query},"");
+    content.hidden=!!query;
+    results.hidden=!query;
+    if(!query) {
+      const recentList = content.querySelector(".tickets");
+      if (recentList) recentList.replaceChildren(...recent.map(id=>ticketRow(topicIndex.get(id),true)));
+      return;
+    }
+    const entries = [...topicIndex.values()].filter(e=>matches(e,query));
+    count.textContent=entries.length ? topicCount(subjects[0],entries.length) : "По этому запросу билетов нет";
+    found.replaceChildren(...entries.map(e=>ticketRow(e,true)));
+  });
+  app.append(intro,content,results);
+  if(history.state?.query) {
+    input.value=history.state.query;
+    input.dispatchEvent(new Event("input"));
+  }
+}
+
+function savedPage() {
+  heading("Закладки",null,null,"Сохраняются на этом устройстве");
+  const list = element("div","tickets");
+  const ids = savedIds("saved");
+  if (!ids.length) {
+    const panel = element("section","panel welcome");
+    panel.append(icon("bookmark"),element("h2","","Здесь появятся выбранные билеты"),element("p","muted","Нажмите на значок закладки в списке билетов или в самом билете."),link("К предметам","primary","/"));
+    app.append(panel);
+  } else {
+    for(const id of ids) list.append(ticketRow(topicIndex.get(id),true));
+    app.append(list);
+  }
+}
+
+function practice() {
+  heading("Тренировка");
+  app.append(drawPanel(),element("h2","section-heading","Карточки"));
+  for (const s of subjects.filter(s=>cardTotal(s.topics))) {
+    const row = element("section","panel deck subject-"+s.id);
+    const copy = element("div");
+    copy.append(element("h2","",subjectName(s)),element("span","muted",cardCount(cardTotal(s.topics))));
+    row.append(element("div","cover"),copy,trainingLink("Начать тренировку","subject",s.id));
+    app.append(row);
+  }
+}
+function browse(subject,section) {
+  const topics = section ? subject.topics.filter(t=>t.section===section.id) : subject.topics;
+  heading(section?.title || subjectName(subject),section?"/subject/"+subject.id:"/",section?"К разделам":"Предметы",withCardCount(progressText(topics),topics));
+  const actions = element("div","actions");
+  if (cardTotal(topics)) actions.append(trainingLink("Тренировка по карточкам",section?"section":"subject",section?.id||subject.id));
+  if (!section && subject.sections.length) {
+    app.append(actions);
+    for(const item of subject.sections) app.append(link(item.title,"panel section-link","/subject/"+subject.id+"/"+item.id));
+    return;
+  }
+  const {field,input} = librarySearch("Номер или название билета");
+  const select = element("select");
+  select.setAttribute("aria-label","Статус билета");
+  for (const [title,value] of [["Все билеты","all"],["Не выучены","new"],["Выучены","done"],["В закладках","saved"]]) select.append(new Option(title,value));
+  const filters = element("div","filters");
+  filters.append(field,select);
+  const list = element("div","tickets");
+  const empty = element("p","empty","Нет билетов с такими условиями поиска.");
+  const entries = topics.map(topic=>({subject,topic}));
+  const rows = entries.map(e=>ticketRow(e));
+  list.append(...rows);
+  if (history.state?.query) input.value=history.state.query;
+  if (history.state?.filter) select.value=history.state.filter;
+  function filter() {
+    history.replaceState({query:input.value,filter:select.value},"");
+    const learned = learnedTickets();
+    const saved = savedIds("saved");
+    let visible=0;
+    entries.forEach((entry,index)=>{
+      const id=entry.topic.id;
+      const visibleStatus = {all:true,new:!learned.has(id),done:learned.has(id),saved:saved.includes(id)}[select.value];
+      rows[index].hidden=!visibleStatus || !matches(entry,input.value);
+      if(!rows[index].hidden) visible++;
+    });
+    empty.hidden=visible>0;
+  }
+  input.addEventListener("input",filter);
+  select.addEventListener("change",filter);
+  list.addEventListener("click",event=>{ if(event.target.closest(".bookmark")) filter(); });
+  filter();
+  if (actions.children.length) app.append(actions);
+  app.append(filters,list,empty);
+}
+
 
 function markup(html, className = "", tag = "div") {
   const result = element(tag, className);
@@ -395,11 +591,12 @@ function searchPanel(article) {
   const input = element("input", "search");
   input.type = "search";
   input.id = "theory-search";
-  input.placeholder = "Слово или формула";
+  input.placeholder = "Поиск по тексту и формулам";
   const searchRow = element("div", "search-controls");
-  const top = button("↑", "icon-button", () => window.scrollTo(0, 0));
+  const top = button("Наверх", "secondary", () => window.scrollTo(0, 0));
   top.setAttribute("aria-label", "Наверх");
-  searchRow.append(input, top);
+  input.setAttribute("aria-label", label.textContent);
+  searchRow.append(icon("search"), input, top);
   const controls = element("div", "search-controls");
   const counter = element("output", "muted");
   counter.setAttribute("aria-live", "polite");
@@ -407,6 +604,8 @@ function searchPanel(article) {
   const next = button("↓", "icon-button", () => selectMatch(current + 1));
   previous.setAttribute("aria-label", "Предыдущее совпадение");
   next.setAttribute("aria-label", "Следующее совпадение");
+  previous.replaceChildren(icon("up"));
+  next.replaceChildren(icon("down"));
   controls.append(counter, previous, next);
   controls.hidden = true;
   panel.append(label, searchRow, controls);
@@ -490,7 +689,10 @@ function searchPanel(article) {
 }
 
 function theory(subject, topic) {
-  heading(topic.title, topicPath(subject, topic), subject.sections.length ? "К темам" : "К билетам");
+  heading(topicTitle(topic), topicPath(subject, topic), shortName(subject));
+  const header = app.querySelector(".page-header");
+  header.prepend(element("div", "kicker", ticketLabel(topic)));
+  remember(topic);
   const status = answerLabels[topic.answerStatus];
   if (status) {
     const notice = element("aside", `answer-notice answer-${topic.answerStatus}`);
@@ -500,16 +702,16 @@ function theory(subject, topic) {
   }
   const actions = element("div", "actions");
   if (cardTotal([topic])) actions.append(trainingLink("Начать тренировку", "topic", topic.id));
-  actions.append(ticketProgressButton(topic));
+  actions.append(ticketProgressButton(topic), bookmarkButton(topic, true));
   if (!topic.blocks.length) {
-    if (actions.childElementCount) app.append(actions);
+    app.append(actions, neighbours(subject, topic));
     return;
   }
   const article = theoryArticle(topic);
   const footer = element("div", "actions end-actions");
-  footer.append(button("↑ Наверх", "secondary", () => window.scrollTo(0, 0)));
+  footer.append(button("Наверх", "secondary", () => window.scrollTo(0, 0)));
   if (cardTotal([topic])) footer.append(trainingLink("Начать тренировку", "topic", topic.id));
-  app.append(actions, searchPanel(article), article, footer);
+  app.append(actions, searchPanel(article), article, neighbours(subject, topic), footer);
 }
 
 function plain(html) {
@@ -605,12 +807,12 @@ function renderCard() {
   inner.append(front, back);
   card.append(inner);
   const actions = element("div", "actions");
-  const flipButton = button("🔄 Перевернуть карточку", "primary", flip);
+  const flipButton = button("Показать ответ", "primary", flip);
   const ratings = element("div", "list");
   for (const [grade, label] of [
-    ["green", "🟢 Я хорошо знаю"], ["yellow", "🟡 Я практически знаю"], ["red", "🔴 Я этого не знаю"],
+    ["green", "Знаю"], ["yellow", "Почти знаю"], ["red", "Не знаю"],
   ]) ratings.append(button(label, `rating ${grade}`, () => rate(grade)));
-  const stop = button("🛑 Завершить тренировку", "secondary danger", finish);
+  const stop = button("Завершить тренировку", "secondary danger", finish);
   function updateFace() {
     card.classList.toggle("flipped", session.flipped);
     card.setAttribute("aria-pressed", String(session.flipped));
@@ -661,7 +863,7 @@ function finish() {
 function result() {
   if (!training?.complete) return unavailable();
   const { known, total, title, path, back } = training;
-  const percent = Math.floor(100 * known / total);
+  const percent = Math.round(100 * known / total);
   const color = percent >= 75 ? "green" : percent >= 50 ? "yellow" : "red";
   const feedback = {
     green: "Отлично", yellow: "Ещё немного практики", red: "Стоит повторить теорию",
@@ -830,17 +1032,23 @@ function unavailable() {
 }
 
 function render(keepScroll = false) {
-  const position = keepScroll === true ? window.scrollY : 0;
+  const position = keepScroll === true ? window.scrollY : history.state?.scrollY || 0;
   const [view, id, sectionId] = (location.hash.slice(2) || "").split("/");
   app.replaceChildren();
   app.setAttribute("aria-busy", "false");
-  const accountView = view === "profile" || view === "settings";
-  for (const [elementId, active] of [["nav-home", !accountView], ["nav-profile", accountView]]) {
+  app.dataset.page = view || "home";
+  const current = ({settings:"profile",profile:"profile",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
+  for (const [key, glyph] of Object.entries({home:"grid",practice:"cards",saved:"bookmark",profile:"user"})) {
+    const elementId = "nav-" + key;
+    const active = current === key;
     const item = document.getElementById(elementId);
+    if (!item.querySelector("svg")) item.prepend(icon(glyph));
     if (active) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   }
   if (!view) home();
+  else if (view === "practice") practice();
+  else if (view === "saved") savedPage();
   else if (view === "subject") {
     const subject = subjects.find(item => item.id === id);
     const section = subject?.sections.find(item => item.id === sectionId);
@@ -855,6 +1063,7 @@ function render(keepScroll = false) {
   else if (view === "settings") settings();
   else unavailable();
   window.scrollTo(0, position);
+  document.title = view ? (app.querySelector("h1")?.textContent || "Предметы") + " · Сессия" : "Сессия — подготовка к экзаменам";
 }
 
 async function prepareOffline() {
@@ -884,6 +1093,15 @@ async function start() {
         if (topicIndex.has(id) && Array.isArray(cards)) custom[id] = cards.filter(validCard);
       }
     } catch {}
+    document.addEventListener("click", event => {
+      const target = event.target.closest('a[href^="#/"]');
+      if (!target || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (target.hash === "#/" && location.hash === "#/") {
+        event.preventDefault();
+        history.replaceState(null, "");
+        render();
+      } else history.replaceState({...history.state, scrollY:window.scrollY}, "");
+    });
     window.addEventListener("hashchange", render);
     render();
     startAccounts();
