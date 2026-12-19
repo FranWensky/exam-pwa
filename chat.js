@@ -48,12 +48,14 @@ function openTutor(topic) {
   const id = topic?.id || "";
   if (tutorSession?.id===id && tutorSession.connected===navigator.onLine) {
     tutorSession.dialog.showModal();
+    tutorSession.refresh();
     return;
   }
   resetTutor();
   const dialog = element("dialog","tutor");
   const session = tutorSession = {id,dialog,connected:navigator.onLine};
   const online = () => Boolean(accountSession && accountApi && navigator.onLine);
+  const token=accountSession?.token;
   const startedOnline = online();
   dialog.setAttribute("aria-label","Фкадик · Помощь с билетами");
   const head = element("header","tutor-head");
@@ -66,7 +68,11 @@ function openTutor(topic) {
   const name = element("div","tutor-name");
   name.append(element("strong","","Фкадик"),element("small","",id ?
     shortName(topicIndex.get(id).subject)+" · "+ticketLabel(topic) : "Все билеты · "+topicIndex.size));
-  const fresh = button("Сначала","text-button",()=>{resetTutor();openTutor(topic);});
+  const fresh = button(startedOnline ? "Очистить" : "Сначала","text-button",()=>{
+    if(!startedOnline || !newest) {resetTutor();openTutor(topic);return;}
+    confirmBar.hidden=!confirmBar.hidden;
+    if(!confirmBar.hidden) cancel.focus();
+  });
   fresh.title = "Очистить диалог";
   const close = button("×","icon-button",()=>dialog.close());
   close.setAttribute("aria-label","Закрыть чат");
@@ -91,20 +97,171 @@ function openTutor(topic) {
   function mode() {
     aiAvailable=startedOnline && online();
     privacy.textContent=aiAvailable ?
-      "Cloudflare Workers AI получит вопрос, прошлую реплику с ответом и выдержки. Не вводи личные данные. Сверяй ответы с билетами." :
+      "История хранится в аккаунте. Cloudflare Workers AI видит вопрос, прошлый обмен и выдержки. Не указывай личные данные." :
       "Поиск на устройстве. Вопросы не отправляются.";
   }
   mode();
   compose.append(field,send);
   form.append(compose,privacy);
-  dialog.append(head,feed,form);
+  const syncBar=element("div","tutor-status");
+  const syncLabel=element("span","","Загружаю переписку…");
+  syncLabel.setAttribute("role","status");
+  const refresh=button("Обновить","",()=>sync());
+  const confirmBar=element("div","tutor-confirm");
+  confirmBar.hidden=true;
+  const cancel=button("Отмена","secondary",()=>{confirmBar.hidden=true;fresh.focus();});
+  const erase=button("Удалить","primary",clear);
+  confirmBar.append(element("strong","","Удалить всю переписку на всех устройствах?"),cancel,erase);
+  syncBar.append(syncLabel,refresh);
+  const older=button("Показать предыдущие сообщения","tutor-older",()=>sync(true));
+  older.hidden=true;
+  feed.prepend(older);
+  const controls=element("div","tutor-controls");
+  if (startedOnline) controls.append(syncBar,confirmBar);
+  dialog.append(head,controls,feed,form);
   document.body.append(dialog);
 
   let busy=false, previous="", previousId="";
+  let revision=null, oldest=0, newest=0, cursor=0, polling, clearing=false;
+  const seen=new Map();
+  const current=()=>session===tutorSession && token===accountSession?.token;
+  const timestamp=new Intl.DateTimeFormat("ru",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+  function updateButtons() {
+    send.disabled=busy || clearing || !field.value.trim();
+    fresh.disabled=busy || clearing || (startedOnline && !newest && !feed.querySelector(".tutor-mine"));
+    refresh.disabled=older.disabled=busy || clearing || Boolean(polling);
+    erase.disabled=clearing || busy || Boolean(polling);
+  }
+  function status(text,problem=false) {
+    syncLabel.textContent=text;
+    syncBar.classList.toggle("problem",problem);
+  }
+  function synced() {
+    status(accountSession?.profile?.admin ? "Чат в аккаунте · без личного лимита" : newest ? "Сохранено в аккаунте" : "Чат сохраняется в аккаунте");
+  }
+  function context(row) {
+    previous="";
+    previousId="";
+    if(!row || (id && row.topic!==id) || row.kind==="clarify") return;
+    previousId=row.sources[0] || "";
+    if(row.kind==="answer") previous=(row.question.slice(0,180)+"\n"+row.answer).slice(0,640);
+  }
+  function drawReply(item,row,reason="") {
+    item.replaceChildren();
+    if (row.kind==="answer") item.append(element("small","tutor-kind","Ответ ИИ"),tutorText(row.answer));
+    else if (row.kind==="clarify") item.append(element("div","tutor-copy",row.answer));
+    else {
+      if(reason) item.append(element("p","muted",reason));
+      item.append(element("small","tutor-kind","Выдержка из материалов"),element("div","tutor-copy",row.answer));
+    }
+    for(const key of row.sources) {
+      const doc=tutorGuide?.byId.get(key);
+      if(doc?.note) item.append(element("small","tutor-note",doc.label+" · "+doc.note));
+    }
+    showSources(item,row.sources);
+  }
+  function record(row,pair) {
+    if(seen.has(row.id)) return;
+    const label=element("small","tutor-date",timestamp.format(row.created));
+    const ticket=topicIndex.get(row.topic);
+    if(ticket) label.append(" · "+shortName(ticket.subject)+" · "+ticketLabel(ticket.topic));
+    if(pair) pair.before(label);
+    else {
+      const mine=element("div","tutor-msg tutor-mine",row.question);
+      const response=element("div","tutor-msg");
+      drawReply(response,row);
+      let next=null;
+      for(const [key,node] of seen) if(key>row.id && (!next || key<next.key)) next={key,node};
+      const anchor=next?.node || (welcome.isConnected ? welcome : null);
+      for(const part of [label,mine,response]) feed.insertBefore(part,anchor);
+    }
+    seen.set(row.id,label);
+    if (!oldest || row.id<oldest) oldest=row.id;
+    if (row.id>newest) {
+      confirmBar.hidden=true;
+      newest=row.id;
+      context(row);
+    }
+  }
+  function restart(nextRevision) {
+    seen.clear();
+    oldest=newest=cursor=0;
+    revision=nextRevision;
+    context(null);
+    older.hidden=confirmBar.hidden=true;
+    welcome.append(prompts);
+    feed.replaceChildren(older,welcome);
+  }
+  async function readPages(back) {
+    const nearEnd=feed.scrollHeight-feed.scrollTop-feed.clientHeight<70;
+    const initial=!newest;
+    const anchor=seen.get(oldest);
+    const top=anchor?.getBoundingClientRect().top;
+    const {makeGuide}=await import("./guide.js");
+    if(!current()) return;
+    tutorGuide ??= makeGuide(subjects);
+    for(let page=0;page<6;page++) {
+      const query=back ? "?before="+oldest : cursor ? "?after="+cursor : "";
+      const result=await requestAccount("/assistant/history"+query,{token});
+      if(!current()) return;
+      if(revision!==null && revision!==result.revision) {
+        restart(result.revision);
+        back=false;
+        if(query) continue;
+      }
+      revision=result.revision;
+      if(back || !cursor) older.hidden=!result.more;
+      if(!back && result.items.length && (newest || !id || result.items.at(-1).topic===id)) welcome.remove();
+      for(const row of result.items) {
+        record(row);
+        if(!back) cursor=row.id;
+      }
+      if(back || !query || !result.more) break;
+    }
+    if(back && anchor?.isConnected) feed.scrollTop+=anchor.getBoundingClientRect().top-top;
+    else if(initial || nearEnd) feed.scrollTop=feed.scrollHeight;
+    synced();
+  }
+  function sync(back=false) {
+    if(polling) return polling;
+    if(!current() || !startedOnline || busy || clearing || !dialog.open) return;
+    mode();
+    if(!online()) {
+      status("Нет сети · только на устройстве",true);
+      return;
+    }
+    if(back || revision===null) status("Загружаю переписку…");
+    polling=readPages(back).catch(error=>{
+      if(!current()) return;
+      if(error.status===401) {
+        restart(null);
+        status("Для синхронизации войди снова",true);
+      } else status("Не удалось обновить чат",true);
+    }).finally(()=>{polling=null;updateButtons();});
+    updateButtons();
+    return polling;
+  }
+  session.refresh=()=>sync();
+  async function clear() {
+    if(!current() || busy || clearing || polling) return;
+    clearing=true;
+    confirmBar.hidden=true;
+    updateButtons();
+    try {
+      status("Удаляю переписку…");
+      const result=await requestAccount("/assistant/history",{method:"PUT",token,data:{revision,lastId:newest}});
+      if(!current()) return;
+      restart(result.revision);
+      synced();
+    } catch(error) {
+      if(!current()) return;
+      status(error.status===409 ? "Чат изменился. Сначала обнови его." : "Не удалось удалить переписку",true);
+    } finally {clearing=false;updateButtons();}
+  }
   function addMessage(text,cls="") {
     const item=element("div","tutor-msg "+cls,text);
     feed.append(item);
-    while(feed.children.length>24) feed.firstChild.remove();
+    if(!startedOnline && feed.children.length>25) feed.querySelector(".tutor-msg")?.remove();
     feed.scrollTop=feed.scrollHeight;
     return item;
   }
@@ -123,7 +280,7 @@ function openTutor(topic) {
   function resize() {
     field.style.height="auto";
     field.style.height=Math.min(105,field.scrollHeight)+"px";
-    send.disabled=busy || !field.value.trim();
+    updateButtons();
   }
   field.addEventListener("input",resize);
   field.addEventListener("keydown",event=>{
@@ -150,67 +307,70 @@ function openTutor(topic) {
   dialog.showModal();
   face.blur();
   feed.scrollTop=0;
+  updateButtons();
+  sync();
 
   async function ask(question) {
-    if (busy || !question || session!==tutorSession) return;
+    if (busy || clearing || !question || !current()) return;
+    if (polling) {
+      await polling;
+      if (busy || clearing || !current() || !dialog.open) return;
+    }
     busy=true;
-    const remote=aiAvailable && online();
+    const remote=aiAvailable && online() && revision!==null;
     mode();
-    send.disabled=true;
-    prompts.remove();
+    confirmBar.hidden=true;
+    welcome.remove();
     field.value="";
     resize();
-    addMessage(question,"tutor-mine");
+    const mine=addMessage(question,"tutor-mine");
     const item=addMessage(remote?"Читаю билеты и готовлю ответ…":"Ищу в билетах…","tutor-wait");
+    let conflict=false;
     try {
       const {makeGuide,lookup,hasSecret}=await import("./guide.js");
-      if(session!==tutorSession) return;
+      if(!current()) return;
       if(hasSecret(question)){
         item.textContent="Похоже, в вопросе есть пароль или ключ. Убери его и задай вопрос заново. Ничего не отправлено.";
-        item.previousElementSibling.textContent="Сообщение скрыто";
+        mine.textContent="Сообщение скрыто";
         return;
       }
       tutorGuide ??= makeGuide(subjects);
-      const {matches,clarify}=lookup(tutorGuide,question,id,previousId);
-      const ids=matches.map(m=>m.id);
-      if(clarify){
-        item.textContent=clarify;
-        showSources(item,ids);
-        return;
-      }
       let reply,reason="";
       if(remote) {
-        const data={question,topic:id,previousId,previous};
+        const data={question,topic:id,previousId,previous,revision};
         if(new TextEncoder().encode(JSON.stringify(data)).length>4096) data.previous="";
+        status("Жду ответа Фкадика…");
         try {
-          reply=await requestAccount("/assistant",{method:"POST",data,token:accountSession.token});
-          if(session!==tutorSession) return;
+          reply=await requestAccount("/assistant",{method:"POST",data,token});
+          if(!current()) return;
           if(reply.kind==="limit") reason="Общая квота ИИ на сегодня закончилась.";
-          else if(reply.kind!=="answer") reason="Не удалось получить полный ответ ИИ.";
+          else if(reply.kind==="fallback") reason="Не удалось получить полный ответ ИИ.";
         } catch(error) {
-          reason=error.status===429 ? "Достигнут лимит запросов. Попробуй позже." :
-            error.status===401 ? "Войди снова для ответов ИИ." : "ИИ сейчас недоступен.";
+          if(!current()) return;
+          if(error.status===409) {
+            conflict=true;
+            field.value=question;
+            return;
+          }
+          if(error.status===401) {restart(null);status("Войди снова для синхронизации",true);return;}
+          reason=error.status===429 ? "Достигнут лимит запросов. Попробуй позже." : "ИИ сейчас недоступен.";
+          status("Проверь синхронизацию чата",true);
         }
       }
-      item.replaceChildren();
-      const generated=reply?.kind==="answer";
-      const keys=generated ? reply.sources : ids;
-      previousId=keys[0];
-      if(generated) {
-        item.append(element("small","tutor-kind","Ответ ИИ"),tutorText(reply.answer));
-        previous=(question.slice(0,180)+"\n"+reply.answer).slice(0,640);
+      if(reply?.id) {
+        const row={...reply,answer:reply.answer ?? reply.excerpt,question,topic:id};
+        drawReply(item,row,reason);
+        record(row,mine);
+        synced();
       } else {
-        previous="";
-        if(reason) item.append(element("p","muted",reason));
-        item.append(element("small","tutor-kind","Выдержка из материалов"));
-        const text=matches[0].text;
-        item.append(element("div","tutor-copy",text.length>640 ? text.slice(0,640).trimEnd()+"…" : text));
+        const {matches,clarify}=lookup(tutorGuide,question,id,previousId);
+        const text=matches[0]?.text || "";
+        const local={kind:clarify?"clarify":"fallback",sources:matches.map(m=>m.id),
+          answer:clarify || (text.length>640 ? text.slice(0,640).trimEnd()+"…" : text)};
+        drawReply(item,local,reason);
+        if(startedOnline) item.append(element("small","tutor-note","Локальный поиск · только в этой вкладке"));
+        else if(!clarify) previousId=local.sources[0];
       }
-      for(const key of keys) {
-        const doc=tutorGuide.byId.get(key);
-        if(doc?.note) item.append(element("small","tutor-note",doc.label+" · "+doc.note));
-      }
-      showSources(item,keys);
     } catch {
       item.textContent="Не удалось загрузить материалы. Обнови страницу при подключении к сети.";
     } finally {
@@ -218,7 +378,18 @@ function openTutor(topic) {
       busy=false;
       resize();
       mode();
-      feed.scrollTop=Math.min(feed.scrollHeight,item.offsetTop-16);
+      if(conflict) {
+        await sync();
+        if(current()) status("Чат обновился. Отправь вопрос ещё раз.",true);
+      } else if(item.isConnected) feed.scrollTop=Math.min(feed.scrollHeight,item.offsetTop-16);
     }
   }
 }
+
+function refreshTutor() {
+  if(!document.hidden && tutorSession?.dialog.open) tutorSession.refresh();
+}
+window.addEventListener("online",refreshTutor);
+window.addEventListener("offline",refreshTutor);
+document.addEventListener("visibilitychange",refreshTutor);
+setInterval(refreshTutor,20000);

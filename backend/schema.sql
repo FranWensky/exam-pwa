@@ -45,3 +45,21 @@ CREATE TABLE IF NOT EXISTS ticket_library (
   PRIMARY KEY (user_id,kind,topic_id)
 );
 CREATE INDEX IF NOT EXISTS library_order ON ticket_library(user_id,kind,changed_at DESC);
+
+-- An account-wide transcript. Incrementing the revision invalidates in-flight replies.
+CREATE TABLE IF NOT EXISTS tutor_revisions (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tutor_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  topic TEXT NOT NULL,
+  question TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('answer','clarify','limit','fallback')),
+  answer TEXT NOT NULL,
+  sources TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tutor_order ON tutor_messages(user_id,id DESC);

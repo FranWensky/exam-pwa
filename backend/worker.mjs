@@ -197,26 +197,97 @@ async function config(env) {
   return { snow: Boolean(row.snow), announcement: row.announcement };
 }
 
+const revisionSQL = "COALESCE((SELECT revision FROM tutor_revisions WHERE user_id=?),0)";
+function validCounter(value) {
+  return Number.isSafeInteger(value) && value>=0;
+}
+function staleHistory() {
+  throw new RequestError(409,"Переписка изменилась на другом устройстве. Обновите чат.");
+}
+
+async function history(request, env, userId) {
+  const params=new URL(request.url).searchParams;
+  const before=Number(params.get("before") ?? Number.MAX_SAFE_INTEGER);
+  const after=Number(params.get("after") ?? 0);
+  if (!validCounter(before) || !validCounter(after) || after>=before) {
+    throw new RequestError(400,"Проверьте границы истории.");
+  }
+  // One snapshot, including the revision even when the page is empty.
+  const {results}=await statement(env,`
+    SELECT s.revision, m.id, m.topic, m.question, m.kind, m.answer, m.sources, m.created_at AS created
+    FROM (SELECT ${revisionSQL} AS revision) s
+    LEFT JOIN tutor_messages m ON m.user_id=? AND m.id<? AND m.id>?
+    ORDER BY m.id ${after ? "ASC" : "DESC"} LIMIT 13
+  `,userId,userId,before,after).all();
+  const items=results.slice(0,12).filter(row=>row.id).map(({revision,sources,...item})=>({
+    ...item, sources:JSON.parse(sources)
+  }));
+  return {revision:results[0].revision,more:results.length>12,items:after ? items : items.reverse()};
+}
+
+async function clearHistory(request, env, userId) {
+  const {revision,lastId}=await body(request);
+  if (!validCounter(revision) || !validCounter(lastId)) {
+    throw new RequestError(400,"Проверьте версию переписки.");
+  }
+  // A stale device cannot clear a newer conversation. D1 batches are atomic.
+  const [change]=await env.DB.batch([
+    statement(env,`
+      INSERT INTO tutor_revisions(user_id,revision)
+      SELECT ?,?+1 WHERE ?=${revisionSQL}
+        AND ?=COALESCE((SELECT MAX(id) FROM tutor_messages WHERE user_id=?),0)
+      ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision
+    `,userId,revision,revision,userId,lastId,userId),
+    statement(env,`DELETE FROM tutor_messages WHERE user_id=? AND revision<${revisionSQL}`,userId,userId)
+  ]);
+  if (!(change.meta?.changes ?? change.changes)) staleHistory();
+  return {revision:revision+1};
+}
+
+async function answerTutor(request,env,user) {
+  const {revision,...fields}=await body(request);
+  const input=validateInput(fields);
+  if (!input || (revision!==undefined && !validCounter(revision))) {
+    throw new RequestError(400,"Проверьте вопрос и выбранный билет.");
+  }
+  const admin=user.is_admin===1;
+  if (!admin) {
+    const address=request.headers.get("CF-Connecting-IP") || "local";
+    const ip=await digest(env.PASSWORD_PEPPER+"|assistant|"+address);
+    await limit(env,"fcadik:ip:"+ip,18,60);
+    await limit(env,"fcadik:burst:"+user.id,5,60);
+    await limit(env,"fcadik:user:"+user.id,24,86400);
+  }
+  if (revision!==undefined) {
+    const state=await statement(env,`SELECT ${revisionSQL} AS revision`,user.id).first();
+    if (revision!==state.revision) staleHistory();
+  }
+  const reply=await assist(input,env.AI,env.DB,admin);
+  // Older clients promised tab-only conversations and do not send a revision.
+  if (revision===undefined) return reply;
+  const saved=await statement(env,`
+    INSERT INTO tutor_messages(user_id,revision,topic,question,kind,answer,sources,created_at)
+    SELECT ?,?,?,?,?,?,?,? WHERE ?=${revisionSQL}
+    RETURNING id,created_at AS created
+  `,user.id,revision,input.topic,input.question,reply.kind,reply.answer ?? reply.excerpt,
+    JSON.stringify(reply.sources),Date.now(),revision,user.id).first();
+  if (!saved) staleHistory();
+  return {...reply,...saved};
+}
+
 async function route(request, env, path) {
   const method = request.method;
   if (method === "GET" && path === "/config") return config(env);
   if (method === "POST" && (path === "/register" || path === "/login")) {
     return signIn(request, env, path === "/register");
   }
-  if (!["/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
+  if (!["/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
     throw new RequestError(404, "Страница не найдена.");
   }
   const { hash, user } = await currentSession(request, env);
-  if (method === "POST" && path === "/assistant") {
-    const input=validateInput(await body(request));
-    if (!input) throw new RequestError(400,"Проверьте вопрос и выбранный билет.");
-    const address = request.headers.get("CF-Connecting-IP") || "local";
-    const ip = await digest(env.PASSWORD_PEPPER+"|assistant|"+address);
-    await limit(env,"fcadik:ip:"+ip,18,60);
-    await limit(env,"fcadik:burst:"+user.id,5,60);
-    await limit(env,"fcadik:user:"+user.id,24,86400);
-    return assist(input,env.AI,env.DB);
-  }
+  if (method === "GET" && path === "/assistant/history") return history(request,env,user.id);
+  if (method === "PUT" && path === "/assistant/history") return clearHistory(request,env,user.id);
+  if (method === "POST" && path === "/assistant") return answerTutor(request,env,user);
   if (method === "GET" && path === "/me") {
     return accountData(env, user);
   }

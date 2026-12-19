@@ -80,3 +80,88 @@ test("Failed, invalid and truncated completions stay out of chat. The global bud
   assert.equal((await assist(validateInput({question:"Билет 1"}),failed,DB)).kind,"clarify");
   assert.equal(count,1);
 });
+
+function chatClient(env) {
+  return async (token, data, status=200, path="/assistant/history")=>{
+    const headers={Origin:env.SITE_ORIGIN,"Content-Type":"application/json"};
+    if(token) headers.Authorization="Bearer "+token;
+    const method=data===undefined?"GET":path==="/assistant/history"?"PUT":"POST";
+    const r=await worker.fetch(new Request("https://example.test"+path,{method,headers,body:JSON.stringify(data)}),env);
+    assert.equal(r.status,status,path);
+    assert.equal(r.headers.get("cache-control"),"no-store");
+    return r.json();
+  };
+}
+
+test("History syncs between sessions, paginates without gaps, and stays isolated on clear", async()=>{
+  const env=environment(), send=chatClient(env);
+  env.AI={run:async()=>result()};
+  const credentials={login:"firstreader",password:randomUUID()};
+  const a=(await send(null,credentials,200,"/register")).token;
+  const b=(await send(null,credentials,200,"/login")).token;
+  const other=(await send(null,{...credentials,login:"otherreader"},200,"/register")).token;
+  const data={question:"Объясни проще",topic:"ma-ticket-28",revision:0};
+  await send(null,undefined,401);
+  await send(null,{revision:0,lastId:0},401);
+  await send(a,{...data,revision:-1},400,"/assistant");
+  await send(a,{...data,is_admin:true},400,"/assistant");
+  await send(a,{question:"Метод Гаусса"},200,"/assistant");
+  assert.deepEqual((await send(b)).items,[]);
+  const first=await send(a,data,200,"/assistant");
+  const history=await send(b);
+  assert.deepEqual(history.items,[{...first,question:data.question,topic:data.topic}]);
+  assert.equal(history.revision,0);
+  assert.deepEqual((await send(other)).items,[]);
+  await send(other,{...data,question:"Приведи пример"},200,"/assistant");
+  // Only test fixtures can elevate a role. No admin flag is accepted from clients.
+  await env.DB.prepare("UPDATE users SET is_admin=1 WHERE login=?").bind(credentials.login).run();
+  const ids=[first.id];
+  for(let i=0;i<30;i++) ids.push((await send(i%2?a:b,data,200,"/assistant")).id);
+  const recent=await send(b);
+  assert.equal(recent.more,true);
+  assert.deepEqual(recent.items.map(row=>row.id),ids.slice(-12));
+  const older=await send(a,undefined,200,"/assistant/history?before="+recent.items[0].id);
+  assert.deepEqual(older.items.map(row=>row.id),ids.slice(-24,-12));
+  const delta=await send(b,undefined,200,"/assistant/history?after="+first.id);
+  assert.deepEqual(delta.items.map(row=>row.id),ids.slice(1,13));
+  await send(a,{revision:0,lastId:first.id},409);
+  assert.equal((await send(b)).items.length,12);
+  await send(a,{revision:0,lastId:ids.at(-1)});
+  assert.deepEqual(await send(b),{revision:1,items:[],more:false});
+  await send(b,data,409,"/assistant");
+  await send(b,{...data,revision:1},200,"/assistant");
+  await send(a,{revision:0,lastId:ids.at(-1)},409);
+  assert.equal((await send(a)).items.length,1);
+  assert.equal((await send(other)).items[0].question,"Приведи пример");
+});
+
+test("Clearing on a second device prevents a delayed reply from restoring deleted history",async()=>{
+  const env=environment(), send=chatClient(env);
+  const credentials={login:"secondreader",password:randomUUID()};
+  const a=(await send(null,credentials,200,"/register")).token;
+  const b=(await send(null,credentials,200,"/login")).token;
+  const entry=await send(a,{question:"Билет 1",revision:0},200,"/assistant");
+  assert.equal(entry.kind,"clarify");
+  let cleared=false;
+  env.AI={run:async()=>{
+    await send(b,{revision:0,lastId:entry.id});
+    cleared=true;
+    return result();
+  }};
+  await send(a,{question:"Метод Гаусса",revision:0},409,"/assistant");
+  assert.ok(cleared);
+  assert.deepEqual(await send(a),{revision:1,items:[],more:false});
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM tutor_messages").bind().first()).n,0);
+});
+
+test("Admin can use the free reserve while the account-wide guard still applies",async()=>{
+  const {DB}=environment(), input=validateInput({question:"Метод Гаусса"});
+  const ai={run:async()=>result()};
+  await assist(input,ai,DB);
+  const setUsage=n=>DB.prepare("UPDATE auth_limits SET attempts=? WHERE key='fcadik:day'").bind(n).run();
+  await setUsage(8200);
+  assert.equal((await assist(input,ai,DB)).kind,"limit");
+  assert.equal((await assist(input,ai,DB,true)).kind,"answer");
+  await setUsage(10000);
+  assert.equal((await assist(input,ai,DB,true)).kind,"limit");
+});

@@ -182,7 +182,7 @@ function credentialsForm() {
     document.getElementById("account-login")?.focus();
   });
   form.append(submit, switchMode, message);
-  panel.append(element("p","muted","Войдите, чтобы синхронизировать прогресс, закладки и историю."),form);
+  panel.append(element("p","muted","Войдите, чтобы синхронизировать прогресс, закладки, недавние билеты и чат с Фкадиком."),form);
   return panel;
 }
 
@@ -191,7 +191,7 @@ function profilePage() {
   heading("Профиль", "/", "Предметы", session?.profile.name || "Гость");
   if (session) {
     const account = element("section","panel account-panel");
-    account.append(element("h2","","Мой аккаунт"),element("p","muted","Прогресс, закладки и история доступны на всех устройствах после входа."),syncRow());
+    account.append(element("h2","","Мой аккаунт"),element("p","muted","Прогресс, закладки, недавние билеты и чат с Фкадиком доступны на всех устройствах."),syncRow());
     const transfer = importGuestButton();
     if (transfer) account.append(transfer);
     const actions = element("div", "actions");

@@ -35,7 +35,7 @@ export function validateInput(input) {
 // Reserve a deliberately high upper estimate before inference. Atomic in D1,
 // shared by all sessions, releases unused capacity only after metered success.
 // Never refund a timeout: a cancelled inference can still consume resources.
-async function reserve(db, messages) {
+async function reserve(db, messages, admin) {
   const now = Math.floor(Date.now()/1000);
   const end = (Math.floor(now/86400)+1)*86400;
   const bytes = encoder.encode(JSON.stringify(messages)).length;
@@ -47,7 +47,7 @@ async function reserve(db, messages) {
       expires_at = excluded.expires_at
     WHERE expires_at<=? OR attempts+excluded.attempts<=?
     RETURNING attempts
-  `).bind(units,end,now,now,dailyBudget).first();
+  `).bind(units,end,now,now,admin ? 10000 : dailyBudget).first();
   return row ? {end,units} : null;
 }
 
@@ -59,7 +59,7 @@ function safeAnswer(result) {
   return value.trim();
 }
 
-export async function assist(input, ai, db) {
+export async function assist(input, ai, db, admin=false) {
   const {question,topic,previousId,previous}=input;
   const {matches,clarify}=lookup(guide,question,topic,previousId);
   const sources=matches.map(item=>item.id);
@@ -69,8 +69,10 @@ export async function assist(input, ai, db) {
     {role:"system",content:policy},
     {role:"user",content:JSON.stringify({question,previous,notes}).replaceAll("<|","< |").replaceAll("|>","| >")}
   ];
-  const reserved = await reserve(db,messages);
-  if(!reserved) return {kind:"limit",sources};
+  const excerpt=matches[0].text;
+  const fallback={kind:"fallback", sources, excerpt:excerpt.length>640 ? excerpt.slice(0,640).trimEnd()+"…" : excerpt};
+  const reserved = await reserve(db,messages,admin);
+  if(!reserved) return {...fallback,kind:"limit"};
   let timer;
   try {
     const result = await Promise.race([
@@ -84,8 +86,8 @@ export async function assist(input, ai, db) {
         .bind(actual-reserved.units,reserved.end).run();
     }
     const answer=safeAnswer(result);
-    return answer ? {kind:"answer",answer,sources} : {kind:"fallback",sources};
+    return answer ? {kind:"answer",answer,sources} : fallback;
   } catch {
-    return {kind:"fallback",sources};
+    return fallback;
   } finally {clearTimeout(timer);}
 }
