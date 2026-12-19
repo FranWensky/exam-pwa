@@ -173,6 +173,8 @@ function credentialsForm() {
 function profilePage() {
   const session = accountSession;
   heading("Профиль", "/", "Предметы", session?.profile.name || "Гость");
+  const layout = element("div", "profile-grid");
+  const side = element("div", "profile-side");
   if (session) {
     const actions = element("div", "actions");
     const logout = button("Выйти", "secondary", async () => {
@@ -184,11 +186,11 @@ function profilePage() {
     });
     if (adminVerified) actions.append(link("Настройки администратора", "primary", "/settings"));
     actions.append(logout);
-    app.append(actions);
+    side.append(actions);
   } else if (accountApi) {
-    app.append(credentialsForm());
+    side.append(credentialsForm());
   } else {
-    app.append(element("p", "muted", "Вход пока недоступен. Отметки сохраняются на этом устройстве."));
+    side.append(element("p", "muted", "Вход пока недоступен. Отметки сохраняются на этом устройстве."));
   }
   const progress = element("section", "panel profile-progress");
   progress.append(element("h2", "", session ? "Мой прогресс" : "Прогресс на этом устройстве"));
@@ -201,11 +203,13 @@ function profilePage() {
     meter.value = count;
     meter.setAttribute("aria-label", `Прогресс по предмету «${subject.title}»`);
     const percent = total ? Math.round(count / total * 100) : 0;
-    row.append(element("strong", "", subject.title), meter,
-      element("span", "muted", `Выучено ${count} из ${total} · ${percent}%`));
+    const status = element("span", "muted", `${count} / ${total}`);
+    status.setAttribute("aria-label", `Выучено ${count} из ${total}, ${percent}%`);
+    row.append(element("strong", "", subjectTitle(subject)), status, meter);
     progress.append(row);
   }
-  app.append(progress);
+  layout.append(side, progress);
+  app.append(layout);
 }
 
 function applyAppearance() {
