@@ -70,6 +70,60 @@ async function learnedTopics(env, userId) {
   return results.map(row => row.topic_id).filter(id => topicIds.has(id));
 }
 
+async function library(env, userId) {
+  const { results } = await statement(env, `
+    SELECT topic_id, kind FROM ticket_library WHERE user_id = ? AND active = 1
+    ORDER BY changed_at DESC, topic_id
+  `, userId).all();
+  const lists = { saved: [], recent: [], serverTime: Date.now() };
+  for (const { kind, topic_id } of results) {
+    if (topicIds.has(topic_id)) lists[kind].push(topic_id);
+  }
+  return lists;
+}
+
+async function updateLibrary(request, env, userId) {
+  const { changes } = await body(request);
+  if (!Array.isArray(changes) || !changes.length || changes.length > 40) {
+    throw new RequestError(400, "Проверьте список изменений.");
+  }
+  const time = Date.now();
+  const rows = changes.map(change => {
+    if (!Array.isArray(change) || change.length !== 4) throw new RequestError(400, "Некорректная запись.");
+    const [kind, id, stamp, active] = change;
+    if (!["saved", "recent"].includes(kind) || !topicIds.has(id) ||
+        !Number.isSafeInteger(stamp) || stamp < 1 || typeof active !== "boolean" ||
+        (kind === "recent" && !active)) {
+      throw new RequestError(400, "Проверьте данные билета.");
+    }
+    return [kind, id, Math.min(stamp, time), Number(active)];
+  });
+  // Apply individual events, never overwrite a whole list with a stale snapshot.
+  await env.DB.batch([
+    statement(env, `
+      INSERT INTO ticket_library (user_id, kind, topic_id, changed_at, active)
+      SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+             json_extract(value, '$[2]'), json_extract(value, '$[3]')
+      FROM json_each(?) WHERE 1
+      ON CONFLICT(user_id, kind, topic_id) DO UPDATE SET
+        changed_at = excluded.changed_at, active = excluded.active
+      WHERE excluded.changed_at > ticket_library.changed_at
+    `, userId, JSON.stringify(rows)),
+    statement(env, `
+      DELETE FROM ticket_library WHERE user_id = ? AND kind = 'recent' AND topic_id IN (
+        SELECT topic_id FROM ticket_library WHERE user_id = ? AND kind = 'recent'
+        ORDER BY changed_at DESC, topic_id LIMIT -1 OFFSET 12
+      )
+    `, userId, userId),
+  ]);
+  return library(env, userId);
+}
+
+async function accountData(env, user) {
+  const [learned, lists] = await Promise.all([learnedTopics(env, user.id), library(env, user.id)]);
+  return { profile: profile(user), learned, library: lists };
+}
+
 async function startSession(env, user) {
   const token = randomHex(32);
   const tokenHash = await digest(token);
@@ -79,7 +133,7 @@ async function startSession(env, user) {
     statement(env, "DELETE FROM auth_limits WHERE expires_at <= ?", time),
     statement(env, "INSERT INTO sessions VALUES (?, ?, ?)", tokenHash, user.id, time + sessionDuration),
   ]);
-  return { token, profile: profile(user), learned: await learnedTopics(env, user.id) };
+  return { token, ...await accountData(env, user) };
 }
 
 async function signIn(request, env, registration) {
@@ -148,12 +202,15 @@ async function route(request, env, path) {
   if (method === "POST" && (path === "/register" || path === "/login")) {
     return signIn(request, env, path === "/register");
   }
-  if (!["/me", "/logout", "/progress", "/admin/config"].includes(path)) {
+  if (!["/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
     throw new RequestError(404, "Страница не найдена.");
   }
   const { hash, user } = await currentSession(request, env);
   if (method === "GET" && path === "/me") {
-    return { profile: profile(user), learned: await learnedTopics(env, user.id) };
+    return accountData(env, user);
+  }
+  if (method === "PUT" && path === "/library") {
+    return updateLibrary(request, env, user.id);
   }
   if (method === "POST" && path === "/logout") {
     await statement(env, "DELETE FROM sessions WHERE token_hash = ?", hash).run();
@@ -191,7 +248,7 @@ export default {
       "X-Content-Type-Options": "nosniff",
       "Vary": "Origin",
     };
-    if (origin && origin !== env.SITE_ORIGIN) {
+    if (origin && origin !== env.SITE_ORIGIN && origin !== env.PRIVATE_SITE_ORIGIN) {
       return new Response(null, { status: 403, headers });
     }
     if (origin) headers["Access-Control-Allow-Origin"] = origin;

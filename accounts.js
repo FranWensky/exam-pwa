@@ -1,6 +1,6 @@
 "use strict";
 
-const accountApi = location.hostname === "franwensky.github.io" && document.querySelector('meta[name="sessia-api"]')?.content.trim();
+const accountApi = ["franwensky.github.io","sessia-study.humoroustapioca64.chatgpt.site"].includes(location.hostname) && document.querySelector('meta[name="sessia-api"]')?.content.trim();
 const accountKey = "sessia.session.v1";
 const guestKey = "sessia.guest-progress.v1";
 const appearanceKey = "sessia.appearance.v1";
@@ -13,7 +13,8 @@ function storeLocal(key, value) {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+    return true;
+  } catch { return false; }
 }
 
 const savedGuest = readLocal(guestKey, []);
@@ -31,6 +32,13 @@ function learnedTickets() {
 }
 
 function setAccount(session) {
+  if (accountSession?.token !== session?.token) {
+    lastSync = 0;
+    syncState = "";
+    serverOffset = lastChange = 0;
+    syncingToken = null;
+    needsSync = false;
+  }
   accountSession = session;
   if (!session) adminVerified = false;
   storeLocal(accountKey, session);
@@ -88,6 +96,7 @@ function ticketProgressButton(topic) {
       if (session) setAccount({ ...accountSession, learned: [...current] });
       else storeLocal(guestKey, [...current]);
       update();
+      if (learned) unlockPet();
     } catch (error) {
       feedback.textContent = error.message;
       if (error.status === 401 && accountSession?.token === session?.token) {
@@ -105,6 +114,7 @@ function ticketProgressButton(topic) {
     control.title = marked ? "Снять отметку" : "Отметить как выученный";
     control.setAttribute("aria-pressed", String(marked));
   }
+  control.addEventListener("sync",update);
   update();
   group.append(control, feedback);
   return group;
@@ -154,7 +164,10 @@ function credentialsForm() {
         data: { login: login.value, password: password.value, ...(name ? { name: name.value } : {}) },
       });
       adminVerified = session.profile.admin;
-      setAccount(session);
+      const { library, ...account } = session;
+      setAccount(account);
+      prepareLibrary();
+      syncLibrary(false,library);
       if (location.hash === "#/profile") render();
     } catch (error) {
       message.textContent = error.message;
@@ -168,7 +181,7 @@ function credentialsForm() {
     document.getElementById("account-login")?.focus();
   });
   form.append(submit, switchMode, message);
-  panel.append(form);
+  panel.append(element("p","muted","Войдите, чтобы синхронизировать прогресс, закладки и историю."),form);
   return panel;
 }
 
@@ -176,17 +189,23 @@ function profilePage() {
   const session = accountSession;
   heading("Профиль", "/", "Предметы", session?.profile.name || "Гость");
   if (session) {
+    const account = element("section","panel account-panel");
+    account.append(element("h2","","Мой аккаунт"),element("p","muted","Прогресс, закладки и история доступны на всех устройствах после входа."),syncRow());
+    const transfer = importGuestButton();
+    if (transfer) account.append(transfer);
     const actions = element("div", "actions");
     const logout = button("Выйти", "secondary", async () => {
       logout.disabled = true;
       try { await requestAccount("/logout", { method: "POST", token: session.token }); } catch {}
+      if (accountSession?.token !== session.token) return;
       setAccount(null);
       accountMode = "login";
       if (location.hash === "#/profile") render();
     });
     if (adminVerified) actions.append(link("Настройки администратора", "primary", "/settings"));
     actions.append(logout);
-    app.append(actions);
+    account.append(actions);
+    app.append(account);
   } else if (accountApi) {
     app.append(credentialsForm());
   } else {
@@ -215,11 +234,13 @@ function profilePage() {
   const offline = element("p", "muted", offlineMessage);
   offline.id = "offline-status";
   progress.append(offline);
+  app.append(petSettings(),readingPreferences());
 }
 
 function applyAppearance() {
   const snow = document.getElementById("site-snow");
-  if (appearance.snow && !snow) {
+  const visibleSnow = appearance.snow && !readerPrefs.noSnow;
+  if (visibleSnow && !snow) {
     const layer = element("div", "site-snow");
     layer.id = "site-snow";
     layer.setAttribute("aria-hidden", "true");
@@ -232,7 +253,7 @@ function applyAppearance() {
       layer.append(flake);
     }
     document.body.append(layer);
-  } else if (!appearance.snow) snow?.remove();
+  } else if (!visibleSnow) snow?.remove();
   const banner = document.getElementById("site-announcement");
   banner.hidden = !appearance.announcement;
   banner.textContent = appearance.announcement;
@@ -300,30 +321,19 @@ function startAccounts() {
   const refresh = () => {
     if (document.hidden) return;
     refreshAppearance();
-    const active = accountSession;
-    if (!active) return;
-    const updatePage = () => {
-      if (!location.hash.startsWith("#/train") && location.hash !== "#/result") render(true);
-    };
-    requestAccount("/me", { token: active.token }).then(result => {
-      if (accountSession !== active) return;
-      const current = { ...result, token: active.token };
-      const verified = adminVerified !== current.profile.admin;
-      adminVerified = current.profile.admin;
-      if (verified || JSON.stringify(current.profile) !== JSON.stringify(active.profile) ||
-          [...current.learned].sort().join() !== [...active.learned].sort().join()) {
-        setAccount(current);
-        updatePage();
-      }
-    }).catch(error => {
-      if (error.status === 401 && accountSession === active) {
-        setAccount(null);
-        updatePage();
-      }
-    });
+    syncLibrary(true);
   };
   refresh();
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("online", refresh);
+  window.addEventListener("offline", () => { if (accountSession) showSync("Нет сети. Обновим после подключения."); });
+  window.addEventListener("storage", event => {
+    if (event.key === accountKey && readLocal(accountKey,null)?.token !== accountSession?.token) {
+      location.reload();
+    } else if (event.key === listKey("saved") || event.key === listKey("recent")) {
+      refreshLibraryUI();
+    }
+  });
+  setInterval(() => { if (accountSession && !document.hidden) syncLibrary(true); }, 45_000);
   setInterval(refreshAppearance, 120_000);
 }

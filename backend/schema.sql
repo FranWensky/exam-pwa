@@ -33,3 +33,15 @@ CREATE TABLE IF NOT EXISTS auth_limits (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS auth_limits_expiry ON auth_limits(expires_at);
+
+-- One row per account, ticket and list. A removed bookmark keeps its timestamp
+-- so an old device cannot restore it when importing an earlier local copy.
+CREATE TABLE IF NOT EXISTS ticket_library (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('saved','recent')),
+  topic_id TEXT NOT NULL,
+  changed_at INTEGER NOT NULL,
+  active INTEGER NOT NULL CHECK (active IN (0,1)),
+  PRIMARY KEY (user_id,kind,topic_id)
+);
+CREATE INDEX IF NOT EXISTS library_order ON ticket_library(user_id,kind,changed_at DESC);

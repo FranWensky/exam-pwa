@@ -114,19 +114,10 @@ function shortName(s) {
 }
 function ticketLabel(topic) { return topic.title.split(".")[0]; }
 function topicTitle(topic) { return topic.title.replace(/^Билет № \d+\.\s*/,""); }
-function shelf(type) { return "sessia." + type + "." + (accountSession ? "user." + accountSession.profile.login : "guest"); }
-function savedIds(type) {
-  const ids = readLocal(shelf(type), []);
-  return Array.isArray(ids) ? ids.filter(id => topicIndex.has(id)) : [];
-}
-function remember(topic) {
-  storeLocal(shelf("recent"), [topic.id,...savedIds("recent").filter(id=>id!==topic.id)].slice(0,3));
-}
 function bookmarkButton(topic, full = false) {
   const control = button("", full ? "secondary bookmark" : "icon-button bookmark", () => {
     const ids = savedIds("saved");
-    const updated = ids.includes(topic.id) ? ids.filter(id=>id!==topic.id) : [topic.id,...ids];
-    storeLocal(shelf("saved"), updated);
+    changeLists([["saved",topic.id,!ids.includes(topic.id)]]);
     if (app.dataset.page === "saved") render(true);
     else update();
   });
@@ -138,6 +129,7 @@ function bookmarkButton(topic, full = false) {
     control.setAttribute("aria-label",control.title+" · "+ticketLabel(topic));
     control.setAttribute("aria-pressed",String(on));
   }
+  control.addEventListener("sync", update);
   update();
   return control;
 }
@@ -244,16 +236,21 @@ function home() {
   stats.append(icon("book"),topicCount(subjects[0],topics.length),icon("cards"),cardCount(cardTotal(topics)));
   title.append(element("h1","","Мои предметы"), stats);
   const {field,input} = librarySearch("Поиск по билетам");
-  intro.append(title,field);
+  const identity=element("div","home-identity");
+  identity.append(title);
+  if (!readerPrefs.hideMascot) identity.append(mascotWidget());
+  intro.append(identity,field);
   const grid = element("div","courses");
   for (const subject of subjects) grid.append(course(subject));
   const content = element("div");
   content.append(grid,drawPanel());
-  const recent = savedIds("recent");
+  const recent = savedIds("recent").slice(0,3);
   if (recent.length) {
     const list = element("div","tickets");
     for (const id of recent) list.append(ticketRow(topicIndex.get(id),true));
-    content.append(element("h2","section-heading","Недавно открытые"),list);
+    const bar = element("div","section-bar");
+    bar.append(element("h2","section-heading","Недавно открытые"),link("Вся история","text-button","/history"));
+    content.append(bar,list);
   }
   const results = element("section");
   results.hidden=true;
@@ -282,13 +279,23 @@ function home() {
   }
 }
 
-function savedPage() {
-  heading("Закладки",null,null,"Сохраняются на этом устройстве");
+function savedPage(historyView = false) {
+  heading(historyView ? "История" : "Закладки");
+  const tabs = element("div","library-tabs");
+  const saved = link("Закладки","","/saved");
+  const recent = link("История","","/history");
+  (historyView ? recent : saved).setAttribute("aria-current","page");
+  tabs.append(saved,recent);
+  const line = element("div","library-bar");
+  line.append(tabs,accountSession ? syncRow() : link("Войти для синхронизации","text-button","/profile"));
+  app.append(line);
+  if (historyView) app.append(element("p","muted","Последние 12 билетов в порядке открытия."));
   const list = element("div","tickets");
-  const ids = savedIds("saved");
+  const ids = savedIds(historyView ? "recent" : "saved");
   if (!ids.length) {
     const panel = element("section","panel welcome");
-    panel.append(icon("bookmark"),element("h2","","Здесь появятся выбранные билеты"),element("p","muted","Нажмите на значок закладки в списке билетов или в самом билете."),link("К предметам","primary","/"));
+    if (historyView) panel.append(icon("book"),element("h2","","Вы ещё не открывали билеты"),link("К предметам","primary","/"));
+    else panel.append(icon("bookmark"),element("h2","","Здесь появятся выбранные билеты"),element("p","muted","Нажмите на значок закладки в списке билетов или в самом билете."),link("К предметам","primary","/"));
     app.append(panel);
   } else {
     for(const id of ids) list.append(ticketRow(topicIndex.get(id),true));
@@ -298,7 +305,7 @@ function savedPage() {
 
 function practice() {
   heading("Тренировка");
-  app.append(drawPanel(),element("h2","section-heading","Карточки"));
+  app.append(examSetup(),drawPanel(),element("h2","section-heading","Карточки"));
   for (const s of subjects.filter(s=>cardTotal(s.topics))) {
     const row = element("section","panel deck subject-"+s.id);
     const copy = element("div");
@@ -691,8 +698,9 @@ function searchPanel(article) {
 function theory(subject, topic) {
   heading(topicTitle(topic), topicPath(subject, topic), shortName(subject));
   const header = app.querySelector(".page-header");
-  header.prepend(element("div", "kicker", ticketLabel(topic)));
-  remember(topic);
+  const row = element("div","reader-tools");
+  row.append(element("div","kicker",ticketLabel(topic)),readerMenu());
+  header.prepend(row);
   const status = answerLabels[topic.answerStatus];
   if (status) {
     const notice = element("aside", `answer-notice answer-${topic.answerStatus}`);
@@ -1034,10 +1042,12 @@ function unavailable() {
 function render(keepScroll = false) {
   const position = keepScroll === true ? window.scrollY : history.state?.scrollY || 0;
   const [view, id, sectionId] = (location.hash.slice(2) || "").split("/");
+  document.querySelector(".reward")?.remove();
+  stopExamClock();
   app.replaceChildren();
   app.setAttribute("aria-busy", "false");
   app.dataset.page = view || "home";
-  const current = ({settings:"profile",profile:"profile",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
+  const current = ({settings:"profile",profile:"profile",history:"saved",exam:"practice",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
   for (const [key, glyph] of Object.entries({home:"grid",practice:"cards",saved:"bookmark",profile:"user"})) {
     const elementId = "nav-" + key;
     const active = current === key;
@@ -1048,7 +1058,8 @@ function render(keepScroll = false) {
   }
   if (!view) home();
   else if (view === "practice") practice();
-  else if (view === "saved") savedPage();
+  else if (view === "saved" || view === "history") savedPage(view === "history");
+  else if (view === "exam") examPage();
   else if (view === "subject") {
     const subject = subjects.find(item => item.id === id);
     const section = subject?.sections.find(item => item.id === sectionId);
@@ -1056,6 +1067,7 @@ function render(keepScroll = false) {
     else browse(subject, section);
   } else if (view === "theory" && topicIndex.has(id)) {
     const { subject, topic } = topicIndex.get(id);
+    if (keepScroll !== true) remember(topic);
     theory(subject, topic);
   } else if (view === "train") review(id, sectionId);
   else if (view === "result") result();
@@ -1102,6 +1114,8 @@ async function start() {
         render();
       } else history.replaceState({...history.state, scrollY:window.scrollY}, "");
     });
+    applyReader();
+    prepareLibrary();
     window.addEventListener("hashchange", render);
     render();
     startAccounts();

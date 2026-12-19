@@ -4,6 +4,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "vars": {
+    "PRIVATE_SITE_ORIGIN": "https://sessia-study.humoroustapioca64.chatgpt.site",
     "SITE_ORIGIN": "https://franwensky.github.io"
   },
   "d1_databases": [
