@@ -1,3 +1,5 @@
+import { RequestError, statement, now, body, limit } from "./http.mjs";
+import { adminLogin, roleOf, activity, touch, presence, adminRoute } from "./admin.mjs";
 import { assist, validateInput } from "./tutor.mjs";
 import materials from "../data.json" with { type: "json" };
 import { digest, equalHash, passwordHash, randomHex } from "./password.mjs";
@@ -5,65 +7,10 @@ import { digest, equalHash, passwordHash, randomHex } from "./password.mjs";
 const topicIds = new Set(materials.subjects.flatMap(subject => subject.topics.map(topic => topic.id)));
 const loginPattern = /^[a-z0-9_-]{3,24}$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
-const adminLogin = "fran";
 const sessionDuration = 30 * 24 * 60 * 60;
 
-class RequestError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-function statement(env, sql, ...values) {
-  return env.DB.prepare(sql).bind(...values);
-}
-
-function now() {
-  return Math.floor(Date.now() / 1000);
-}
-
-async function body(request) {
-  if (!request.headers.get("content-type")?.startsWith("application/json") ||
-      Number(request.headers.get("content-length")) > 4096) {
-    throw new RequestError(400, "Некорректный запрос.");
-  }
-  const reader = request.body?.getReader();
-  if (!reader) throw new RequestError(400, "Некорректный запрос.");
-  const decoder = new TextDecoder();
-  let size = 0;
-  let text = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > 4096) {
-      await reader.cancel();
-      throw new RequestError(413, "Слишком большой запрос.");
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  try {
-    const data = JSON.parse(text + decoder.decode());
-    if (data && typeof data === "object" && !Array.isArray(data)) return data;
-  } catch {}
-  throw new RequestError(400, "Некорректный запрос.");
-}
-
-async function limit(env, key, maximum, seconds) {
-  const time = now();
-  const result = await statement(env, `
-    INSERT INTO auth_limits (key, attempts, expires_at) VALUES (?, 1, ?)
-    ON CONFLICT(key) DO UPDATE SET
-      attempts = CASE WHEN expires_at <= ? THEN 1 ELSE MIN(attempts + 1, ?) END,
-      expires_at = CASE WHEN expires_at <= ? THEN excluded.expires_at ELSE expires_at END
-    RETURNING attempts
-  `, key, time + seconds, time, maximum + 1, time).first();
-  if (result.attempts > maximum) throw new RequestError(429, "Слишком много попыток. Попробуйте позже.");
-}
-
 function profile(user) {
-  return { login: user.is_admin ? "Fran" : user.login, name: user.display_name, admin: Boolean(user.is_admin) };
+  return { id:user.id, login:user.login===adminLogin ? "Fran" : user.login, name:user.display_name, role:roleOf(user), admin:Boolean(user.is_admin) };
 }
 
 async function learnedTopics(env, userId) {
@@ -117,6 +64,9 @@ async function updateLibrary(request, env, userId) {
       )
     `, userId, userId),
   ]);
+  const latest=rows.reduce((a,b)=>a[2]>b[2]?a:b);
+  const [kind,topic,,active]=latest;
+  await activity(env,userId,rows.length>1 ? "library" : kind==="recent" ? "read" : active ? "save" : "unsave",rows.length>1?null:topic);
   return library(env, userId);
 }
 
@@ -126,15 +76,20 @@ async function accountData(env, user) {
 }
 
 async function startSession(env, user, first=false) {
+  if(user.user_level==="blocked") throw new RequestError(403,"Доступ к аккаунту приостановлен.");
   const token = randomHex(32);
   const tokenHash = await digest(token);
   const time = now();
-  await env.DB.batch([
+  const ops=await env.DB.batch([
     ...(first ? [statement(env, "INSERT OR IGNORE INTO tutor_chats(user_id,chat_id,created_at) VALUES (?,'main',?)",user.id,Date.now())] : []),
     statement(env, "DELETE FROM sessions WHERE expires_at <= ?", time),
     statement(env, "DELETE FROM auth_limits WHERE expires_at <= ?", time),
-    statement(env, "INSERT INTO sessions VALUES (?, ?, ?)", tokenHash, user.id, time + sessionDuration),
+    statement(env, "DELETE FROM account_events WHERE operation IS NULL AND changed_at<?",Date.now()-30*86400000),
+    statement(env, "INSERT INTO sessions SELECT ?,id,? FROM users WHERE id=? AND access_version=? AND user_level<>'blocked'", tokenHash, time + sessionDuration,user.id,user.access_version),
   ]);
+  const write=ops.at(-1);
+  if(!(write.meta?.changes ?? write.changes)) throw new RequestError(401,"Уровень доступа изменился. Войдите снова.");
+  await activity(env,user.id,first ? "register" : "login");
   return { token, ...await accountData(env, user) };
 }
 
@@ -155,9 +110,9 @@ async function signIn(request, env, registration) {
     const salt = randomHex(16);
     const hash = await passwordHash(password, salt, env.PASSWORD_PEPPER);
     const user = await statement(env, `
-      INSERT INTO users (login, display_name, password_salt, password_hash) VALUES (?, ?, ?, ?)
+      INSERT INTO users (login, display_name, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(login) DO NOTHING RETURNING *
-    `, login, name || login, salt, hash).first();
+    `, login, name || login, salt, hash, Date.now()).first();
     if (!user) throw new RequestError(409, "Этот логин недоступен.");
     return startSession(env, user, true);
   }
@@ -174,9 +129,9 @@ async function signIn(request, env, registration) {
   const firstLogin = administrator && !user;
   if (firstLogin) {
     await statement(env, `
-      INSERT INTO users (login, display_name, is_admin) VALUES (?, ?, 1)
+      INSERT INTO users (login, display_name, is_admin, created_at) VALUES (?, ?, 1, ?)
       ON CONFLICT(login) DO NOTHING
-    `, adminLogin, "Fran").run();
+    `, adminLogin, "Fran",Date.now()).run();
     user = await statement(env, "SELECT * FROM users WHERE login = ?", adminLogin).first();
   }
   return startSession(env, user, firstLogin);
@@ -188,7 +143,7 @@ async function currentSession(request, env) {
   const hash = await digest(token);
   const user = await statement(env, `
     SELECT users.* FROM sessions JOIN users ON sessions.user_id = users.id
-    WHERE token_hash = ? AND expires_at > ?
+    WHERE token_hash = ? AND expires_at > ? AND users.user_level<>'blocked'
   `, hash, now()).first();
   if (!user) throw new RequestError(401, "Сеанс закончился. Войдите снова.");
   return { hash, user };
@@ -229,6 +184,7 @@ async function manageChat(request, env, userId) {
     const id=randomHex(16);
     await statement(env,"INSERT INTO tutor_chats (user_id,chat_id,created_at) VALUES (?,?,?)",
       userId,id,Date.now()).run();
+    await activity(env,userId,"newChat");
     return {id};
   }
   const {action,title,version,lastId}=data;
@@ -241,6 +197,7 @@ async function manageChat(request, env, userId) {
     const row=await statement(env,`UPDATE tutor_chats SET title=?,version=version+1
       WHERE user_id=? AND chat_id=? AND version=? RETURNING version,title`,title.trim(),userId,chat,version).first();
     if(!row) staleHistory();
+    await activity(env,userId,"renameChat");
     return row;
   }
   if(action==="delete" && validCounter(lastId)) {
@@ -253,6 +210,7 @@ async function manageChat(request, env, userId) {
         (SELECT 1 FROM tutor_chats WHERE user_id=? AND chat_id=?)`,userId,chat,userId,chat)
     ]);
     if(!(change.meta?.changes ?? change.changes)) staleHistory();
+    await activity(env,userId,"deleteChat");
     return {ok:true};
   }
   throw new RequestError(400,"Неизвестное действие с чатом.");
@@ -303,6 +261,7 @@ async function clearHistory(request, env, userId) {
       userId,chat,userId,chat)
   ]);
   if (!(change.meta?.changes ?? change.changes)) staleHistory();
+  await activity(env,userId,"clearChat");
   return {revision:revision+1};
 }
 
@@ -336,6 +295,7 @@ async function answerTutor(request,env,user) {
   `,user.id,chat,revision,input.topic,input.question,reply.kind,reply.answer ?? reply.excerpt,
     JSON.stringify(reply.sources),Date.now(),revision,user.id,chat).first();
   if (!saved) staleHistory();
+  await activity(env,user.id,"assistant");
   return {...reply,...saved};
 }
 
@@ -345,16 +305,19 @@ async function route(request, env, path) {
   if (method === "POST" && (path === "/register" || path === "/login")) {
     return signIn(request, env, path === "/register");
   }
-  if (!["/assistant/chats", "/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
+  if (!["/presence","/admin/users","/admin/user","/admin/events","/admin/access","/assistant/chats", "/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
     throw new RequestError(404, "Страница не найдена.");
   }
   const { hash, user } = await currentSession(request, env);
+  if(path==="/presence" && method==="PUT") return presence(request,env,user,topicIds);
+  if(path.startsWith("/admin/") && path!=="/admin/config") return adminRoute(request,env,path,user,hash);
   if (path === "/assistant/chats" && method === "GET") return chatList(request,env,user.id);
   if (path === "/assistant/chats" && ["POST","PUT"].includes(method)) return manageChat(request,env,user.id);
   if (method === "GET" && path === "/assistant/history") return history(request,env,user.id);
   if (method === "PUT" && path === "/assistant/history") return clearHistory(request,env,user.id);
   if (method === "POST" && path === "/assistant") return answerTutor(request,env,user);
   if (method === "GET" && path === "/me") {
+    await touch(env,user);
     return accountData(env, user);
   }
   if (method === "PUT" && path === "/library") {
@@ -362,6 +325,7 @@ async function route(request, env, path) {
   }
   if (method === "POST" && path === "/logout") {
     await statement(env, "DELETE FROM sessions WHERE token_hash = ?", hash).run();
+    await activity(env,user.id,"logout");
     return { ok: true };
   }
   if (method === "PUT" && path === "/progress") {
@@ -372,16 +336,18 @@ async function route(request, env, path) {
     const sql = learned ? "INSERT OR IGNORE INTO learned VALUES (?, ?)"
       : "DELETE FROM learned WHERE user_id = ? AND topic_id = ?";
     await statement(env, sql, user.id, topic).run();
+    await activity(env,user.id,learned ? "learn" : "unlearn",topic);
     return { learned };
   }
   if (method === "PUT" && path === "/admin/config") {
-    if (!user.is_admin) throw new RequestError(403, "Требуется доступ администратора.");
+    if (!user.is_admin && roleOf(user)!=="editor") throw new RequestError(403, "Требуется доступ администратора.");
     const { snow, announcement } = await body(request);
     if (typeof snow !== "boolean" || typeof announcement !== "string" || announcement.length > 160) {
       throw new RequestError(400, "Проверьте настройки.");
     }
     await statement(env, "UPDATE site_settings SET snow = ?, announcement = ? WHERE id = 1",
       Number(snow), announcement.trim()).run();
+    await activity(env,user.id,"config");
     return config(env);
   }
   throw new RequestError(405, "Метод не поддерживается.");

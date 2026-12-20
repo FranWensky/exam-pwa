@@ -34,6 +34,7 @@ function learnedTickets() {
 function setAccount(session) {
   if (accountSession?.token !== session?.token) {
     resetTutor();
+    clearAdminState();
     lastSync = 0;
     syncState = "";
     serverOffset = lastChange = 0;
@@ -41,6 +42,7 @@ function setAccount(session) {
     needsSync = false;
   }
   accountSession = session;
+  schedulePresence();
   if (!session) adminVerified = false;
   storeLocal(accountKey, session);
 }
@@ -203,9 +205,10 @@ function profilePage() {
       accountMode = "login";
       if (location.hash === "#/profile") render();
     });
-    if (adminVerified) actions.append(link("Настройки администратора", "primary", "/settings"));
+    if (adminVerified) actions.append(link("Аккаунты и доступ","primary","/admin"),link("Настройки администратора", "secondary", "/settings"));
+    else if(session.profile.role==="editor") actions.append(link("Оформление сайта","primary","/settings"));
     actions.append(logout);
-    account.append(actions);
+    account.append(actions,element("p","muted","Уровень доступа · "+(accountRoles[session.profile.role] || "Студент")));
     app.append(account);
   } else if (accountApi) {
     app.append(credentialsForm());
@@ -216,6 +219,7 @@ function profilePage() {
     notice.append(element("p", "", "Здесь прогресс сохраняется на устройстве. Для синхронизации используйте основной сайт."), login);
     app.append(notice);
   }
+  if(accountApi) app.append(element("p","muted account-privacy","Администрация видит профиль, текущий раздел сайта, прогресс, закладки, недавние билеты и действия в аккаунте за 30 дней. Для чатов видны количество и время обращений. Содержимое переписки закрыто."));
   const progress = element("section", "panel profile-progress");
   progress.append(element("h2", "", session ? "Мой прогресс" : "Прогресс на этом устройстве"));
   const learned = learnedTickets();
@@ -311,6 +315,7 @@ function adminAppearancePanel() {
 
 function startAccounts() {
   applyAppearance();
+  schedulePresence();
   if (!accountApi) return;
   const refreshAppearance = () => {
     if (document.hidden) return;

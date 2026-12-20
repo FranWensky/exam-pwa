@@ -107,7 +107,8 @@ function refreshLibraryUI() {
     // Don't reset search highlights, the countdown or the reader's scroll.
     for (const b of app.querySelectorAll(".bookmark, .learned-button, .exam-setup")) b.dispatchEvent(new Event("sync"));
   } else if (["home","saved","history","subject","profile"].includes(page) ||
-             (page === "settings" && !adminVerified)) {
+             (page === "settings" && (!adminVerified || !app.querySelector(".admin-toggle"))) ||
+             (page === "admin" && (!adminVerified || !app.querySelector(".admin-workspace")))) {
     const focus = document.activeElement;
     const input = focus?.matches(".library-search input");
     const start = input && focus.selectionStart;

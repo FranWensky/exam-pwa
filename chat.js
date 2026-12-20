@@ -49,6 +49,7 @@ function openTutor(topic,preferred) {
   const id = topic?.id || "";
   if (preferred===undefined && tutorSession?.id===id && tutorSession.connected===navigator.onLine) {
     tutorSession.dialog.showModal();
+    schedulePresence();
     tutorSession.refresh();
     return;
   }
@@ -337,7 +338,9 @@ function openTutor(topic,preferred) {
     ["Как работает метод Гаусса?", "Матанализ, билет 28", "Циклы в C#"];
   for (const suggestion of variants) prompts.append(button(suggestion,"",()=>ask(suggestion)));
   welcome.append(prompts);
+  dialog.addEventListener("close",schedulePresence);
   dialog.showModal();
+  schedulePresence();
   face.blur();
   feed.scrollTop=0;
   updateButtons();

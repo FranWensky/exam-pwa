@@ -942,12 +942,13 @@ function downloadBackup() {
 }
 
 function settings() {
-  if (!adminVerified) {
+  if (!adminVerified && accountSession?.profile.role!=="editor") {
     heading("Настройки администратора", "/profile", "Профиль");
     app.append(element("p", "muted", "Войдите под аккаунтом администратора."), link("Открыть профиль", "primary", "/profile"));
     return;
   }
-  heading("Настройки администратора", "/profile", "Профиль");
+  heading(adminVerified ? "Настройки администратора" : "Оформление сайта", "/profile", "Профиль");
+  if(!adminVerified) {app.append(adminAppearancePanel());return;}
   const stack = element("div", "stack");
   const preferences = element("section", "panel");
   const themeRow = element("div", "setting-row");
@@ -1031,7 +1032,7 @@ function settings() {
     button("Скачать резервную копию", "secondary", downloadBackup),
     button("Восстановить свои карточки", "secondary", () => restore.click()), restore, notice);
   panel.append(form);
-  stack.append(adminAppearancePanel(), preferences, panel);
+  stack.append(link("Аккаунты и доступ","primary","/admin"),adminAppearancePanel(), preferences, panel);
   app.append(stack);
 }
 
@@ -1044,10 +1045,11 @@ function render(keepScroll = false) {
   const [view, id, sectionId] = (location.hash.slice(2) || "").split("/");
   document.querySelector(".reward")?.remove();
   stopExamClock();
+  adminRefresh=null;
   app.replaceChildren();
   app.setAttribute("aria-busy", "false");
   app.dataset.page = view || "home";
-  const current = ({settings:"profile",profile:"profile",history:"saved",exam:"practice",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
+  const current = ({admin:"profile",settings:"profile",profile:"profile",history:"saved",exam:"practice",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
   for (const [key, glyph] of Object.entries({home:"grid",practice:"cards",saved:"bookmark",profile:"user"})) {
     const elementId = "nav-" + key;
     const active = current === key;
@@ -1073,6 +1075,7 @@ function render(keepScroll = false) {
   else if (view === "result") result();
   else if (view === "profile") profilePage();
   else if (view === "settings") settings();
+  else if (view === "admin") adminPage(id);
   else unavailable();
   window.scrollTo(0, position);
   document.title = view ? (app.querySelector("h1")?.textContent || "Предметы") + " · Сессия" : "Сессия — подготовка к экзаменам";

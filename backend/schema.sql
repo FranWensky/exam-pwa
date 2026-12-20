@@ -4,6 +4,13 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL,
   password_salt TEXT,
   password_hash TEXT,
+  user_level TEXT NOT NULL DEFAULT 'student' CHECK (user_level IN ('student','editor','blocked')),
+  access_version INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER,
+  last_seen_at INTEGER,
+  page_area TEXT,
+  page_topic TEXT,
+  page_at INTEGER,
   is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))
 );
 
@@ -75,3 +82,19 @@ CREATE TABLE IF NOT EXISTS tutor_chats (
   PRIMARY KEY (user_id,chat_id)
 );
 CREATE INDEX IF NOT EXISTS tutor_chat_order ON tutor_messages(user_id,chat_id,id DESC);
+
+CREATE INDEX IF NOT EXISTS session_user ON sessions(user_id,expires_at);
+CREATE TABLE IF NOT EXISTS account_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subject_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  topic_id TEXT,
+  from_role TEXT,
+  to_role TEXT,
+  changed_at INTEGER NOT NULL,
+  operation TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS event_actor ON account_events(actor_id,id DESC);
+CREATE INDEX IF NOT EXISTS event_subject ON account_events(subject_id,id DESC);
+CREATE INDEX IF NOT EXISTS event_expiry ON account_events(changed_at) WHERE operation IS NULL;
