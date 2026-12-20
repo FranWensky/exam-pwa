@@ -98,3 +98,53 @@ CREATE TABLE IF NOT EXISTS account_events (
 CREATE INDEX IF NOT EXISTS event_actor ON account_events(actor_id,id DESC);
 CREATE INDEX IF NOT EXISTS event_subject ON account_events(subject_id,id DESC);
 CREATE INDEX IF NOT EXISTS event_expiry ON account_events(changed_at) WHERE operation IS NULL;
+
+CREATE TABLE IF NOT EXISTS study_data (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, payload TEXT NOT NULL, rev INTEGER NOT NULL, updated INTEGER NOT NULL,
+ PRIMARY KEY (user_id,name)
+);
+CREATE TABLE IF NOT EXISTS study_days (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ day TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, touched INTEGER NOT NULL,
+ PRIMARY KEY (user_id,day)
+);
+CREATE TABLE IF NOT EXISTS study_points (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ reason TEXT NOT NULL, points INTEGER NOT NULL, stamp INTEGER NOT NULL,
+ PRIMARY KEY (user_id,reason)
+);
+INSERT OR IGNORE INTO study_points SELECT user_id,'learn:'||topic_id,10,0 FROM learned;
+CREATE TABLE IF NOT EXISTS study_exams (
+ id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ topic TEXT NOT NULL, started INTEGER NOT NULL, deadline INTEGER NOT NULL, stage INTEGER NOT NULL,
+ answer TEXT NOT NULL DEFAULT '', followup TEXT NOT NULL DEFAULT '', reply TEXT NOT NULL DEFAULT '',
+ score INTEGER, feedback TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS exam_user ON study_exams(user_id,started DESC);
+CREATE TABLE IF NOT EXISTS duel_rooms (
+ id TEXT PRIMARY KEY, host INTEGER NOT NULL REFERENCES users(id), guest INTEGER REFERENCES users(id),
+ subject TEXT NOT NULL, created INTEGER NOT NULL, started INTEGER, rounds TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS duel_host ON duel_rooms(host,created DESC);
+CREATE INDEX IF NOT EXISTS duel_guest ON duel_rooms(guest,created DESC);
+CREATE TABLE IF NOT EXISTS duel_plays (
+ room TEXT NOT NULL REFERENCES duel_rooms(id) ON DELETE CASCADE, player INTEGER NOT NULL REFERENCES users(id),
+ round INTEGER NOT NULL, choice INTEGER NOT NULL, points INTEGER NOT NULL, PRIMARY KEY(room,player,round)
+);
+CREATE TABLE IF NOT EXISTS editions (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL, payload TEXT NOT NULL, parent INTEGER NOT NULL,
+ stamp INTEGER NOT NULL, editor INTEGER NOT NULL REFERENCES users(id), UNIQUE(item,parent)
+);
+CREATE INDEX IF NOT EXISTS latest_edition ON editions(item,id DESC);
+CREATE TABLE IF NOT EXISTS study_assets (
+ id TEXT NOT NULL, part INTEGER NOT NULL, mime TEXT NOT NULL, filename TEXT NOT NULL, data BLOB NOT NULL,
+ editor INTEGER NOT NULL REFERENCES users(id), stamp INTEGER NOT NULL, PRIMARY KEY(id,part)
+);
+CREATE TABLE IF NOT EXISTS corrections (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id),
+ topic TEXT NOT NULL, text TEXT NOT NULL, stamp INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending'
+);
+CREATE TABLE IF NOT EXISTS bulletins (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, stamp INTEGER NOT NULL, editor INTEGER NOT NULL REFERENCES users(id)
+);

@@ -41,7 +41,7 @@ function adminTicket(topic) {
   return doc ? shortName(doc.subject)+" · "+ticketLabel(doc.topic) : "";
 }
 
-const adminAreas={home:"Предметы",theory:"Читает",subject:"Выбор билета",exam:"Экзамен",practice:"Тренировка",
+const adminAreas={campus:"Мой день",plan:"План",listen:"Аудио",oral:"Пробный экзамен",duel:"Дуэль",awards:"Награды",studio:"Редакция",news:"Объявления",notebook:"Конспекты",pet:"Фкадик",insights:"Статистика",home:"Предметы",theory:"Читает",subject:"Выбор билета",exam:"Экзамен",practice:"Тренировка",
   train:"Карточки",result:"Результаты",saved:"Закладки",history:"Недавние билеты",profile:"Профиль",
   settings:"Настройки",admin:"Управление аккаунтами",chat:"Чат с Фкадиком"};
 function currentArea(person,stamp) {

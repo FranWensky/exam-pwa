@@ -33,6 +33,7 @@ function learnedTickets() {
 
 function setAccount(session) {
   if (accountSession?.token !== session?.token) {
+    if(typeof clearCampus==="function") clearCampus();
     resetTutor();
     clearAdminState();
     lastSync = 0;
@@ -56,7 +57,7 @@ async function requestAccount(path, { method = "GET", data, token } = {}) {
   try {
     response = await fetch(new URL(path, accountApi), {
       method, headers, body: data === undefined ? undefined : JSON.stringify(data),
-      signal: AbortSignal.timeout(path === "/assistant" ? 39000 : 9000),
+      signal: AbortSignal.timeout(["/assistant","/upload","/oral"].includes(path) ? 45000 : 9000),
     });
   } catch {
     throw new Error("Сервис недоступен. Проверьте подключение к интернету.");
@@ -100,6 +101,7 @@ function ticketProgressButton(topic) {
       else storeLocal(guestKey, [...current]);
       update();
       if (learned) unlockPet();
+      if(session && learned) document.documentElement.classList.add("camp-happy");
     } catch (error) {
       feedback.textContent = error.message;
       if (error.status === 401 && accountSession?.token === session?.token) {
@@ -171,7 +173,8 @@ function credentialsForm() {
       setAccount(account);
       prepareLibrary();
       syncLibrary(false,library);
-      if (location.hash === "#/profile") render();
+      if(pendingRoom){ location.hash="/duel/"+pendingRoom; pendingRoom=""; }
+      else if(location.hash==="#/profile"){ await loadCampus().catch(()=>{});render(); }
     } catch (error) {
       message.textContent = error.message;
     } finally {
@@ -184,7 +187,7 @@ function credentialsForm() {
     document.getElementById("account-login")?.focus();
   });
   form.append(submit, switchMode, message);
-  panel.append(element("p","muted","Войдите, чтобы синхронизировать прогресс, закладки, недавние билеты и чат с Фкадиком."),form);
+  panel.append(element("p","muted","Войдите, чтобы синхронизировать прогресс, конспекты, планы, экзамены и чаты с Фкадиком."),form);
   return panel;
 }
 
@@ -193,7 +196,7 @@ function profilePage() {
   heading("Профиль", "/", "Предметы", session?.profile.name || "Гость");
   if (session) {
     const account = element("section","panel account-panel");
-    account.append(element("h2","","Мой аккаунт"),element("p","muted","Прогресс, закладки, недавние билеты и чат с Фкадиком доступны на всех устройствах."),syncRow());
+    account.append(element("h2","","Мой аккаунт"),element("p","muted","Прогресс, планы, экзамены, плейлисты, записи, закладки и чаты доступны на всех устройствах."),syncRow());
     const transfer = importGuestButton();
     if (transfer) account.append(transfer);
     const actions = element("div", "actions");
@@ -205,7 +208,8 @@ function profilePage() {
       accountMode = "login";
       if (location.hash === "#/profile") render();
     });
-    if (adminVerified) actions.append(link("Аккаунты и доступ","primary","/admin"),link("Настройки администратора", "secondary", "/settings"));
+    actions.append(link("Мой день","secondary","/campus"));
+    if (adminVerified) actions.append(link("Редакция","secondary","/studio"),link("Аккаунты и доступ","primary","/admin"),link("Настройки администратора", "secondary", "/settings"));
     else if(session.profile.role==="editor") actions.append(link("Оформление сайта","primary","/settings"));
     actions.append(logout);
     account.append(actions,element("p","muted","Уровень доступа · "+(accountRoles[session.profile.role] || "Студент")));
@@ -219,7 +223,7 @@ function profilePage() {
     notice.append(element("p", "", "Здесь прогресс сохраняется на устройстве. Для синхронизации используйте основной сайт."), login);
     app.append(notice);
   }
-  if(accountApi) app.append(element("p","muted account-privacy","Администрация видит профиль, текущий раздел сайта, прогресс, закладки, недавние билеты и действия в аккаунте за 30 дней. Для чатов видны количество и время обращений. Содержимое переписки закрыто."));
+  if(accountApi) app.append(element("p","muted account-privacy","Администрация видит профиль, текущий раздел сайта, прогресс, закладки, недавние билеты и действия в аккаунте за 30 дней. Для чатов видны количество и время обращений. Переписка, личные заметки и тексты ответов на экзаменах закрыты для панели администратора."));
   const progress = element("section", "panel profile-progress");
   progress.append(element("h2", "", session ? "Мой прогресс" : "Прогресс на этом устройстве"));
   const learned = learnedTickets();

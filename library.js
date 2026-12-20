@@ -37,7 +37,7 @@ function syncRow() {
   const node = element("div","sync-row");
   const status = element("span","muted sync-status",syncMessage());
   status.setAttribute("role","status");
-  const refresh = button("Обновить","text-button sync-now",()=>syncLibrary(true));
+  const refresh = button("Обновить","text-button sync-now",async()=>{await syncLibrary(true);if(accountSession) loadCampus().then(()=>{if(app.dataset.page==="profile") render(true);}).catch(e=>flash(e.message,true));});
   refresh.disabled = !!syncingToken;
   node.append(status,refresh);
   return node;
@@ -165,7 +165,7 @@ async function syncLibrary(refresh = false, initial = null) {
     if (accountSession?.token !== token) return;
     if (error.status === 401) {
       setAccount(null);
-      refreshLibraryUI();
+      if(typeof campusRoute==="function") render(true);else refreshLibraryUI();
     } else {
       syncState = "Нет связи с сервером. Повторим позже.";
     }

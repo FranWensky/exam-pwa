@@ -38,6 +38,7 @@ function setTheme(value, persist = false) {
   themeButton.replaceChildren(icon(value === "dark" ? "sun" : "moon"));
   themeButton.setAttribute("aria-label", value === "dark" ? "Включить светлую тему" : "Включить тёмную тему");
   if (persist) {
+    syncPreferences();
     try { localStorage.setItem("sessia.theme", value); } catch {}
   }
 }
@@ -107,10 +108,10 @@ function icon(name) {
 }
 
 function subjectName(s) {
-  return ({1:"Математический анализ", 2:"Линейная алгебра и аналитическая геометрия", 4:"ОКПрог"})[s.id] || s.title;
+  return s.publicTitle || ({1:"Математический анализ", 2:"Линейная алгебра и аналитическая геометрия", 4:"ОКПрог"})[s.id] || s.title;
 }
 function shortName(s) {
-  return ({1:"Матанализ",2:"ЛАиАГ",3:"ОАиП",4:"ОКПрог"})[s.id] || s.title;
+  return s.publicTitle || ({1:"Матанализ",2:"ЛАиАГ",3:"ОАиП",4:"ОКПрог"})[s.id] || s.title;
 }
 function ticketLabel(topic) { return topic.title.split(".")[0]; }
 function topicTitle(topic) { return topic.title.replace(/^Билет № \d+\.\s*/,""); }
@@ -238,12 +239,12 @@ function home() {
   const {field,input} = librarySearch("Поиск по билетам");
   const identity=element("div","home-identity");
   identity.append(title);
-  if (!readerPrefs.hideMascot) identity.append(mascotWidget());
+  if (petPrefs().visible) identity.append(mascotWidget());
   intro.append(identity,field);
   const grid = element("div","courses");
   for (const subject of subjects) grid.append(course(subject));
   const content = element("div");
-  content.append(grid,drawPanel());
+  content.append(homeTools(),grid,drawPanel());
   const recent = savedIds("recent").slice(0,3);
   if (recent.length) {
     const list = element("div","tickets");
@@ -305,7 +306,7 @@ function savedPage(historyView = false) {
 
 function practice() {
   heading("Тренировка");
-  app.append(examSetup(),drawPanel(),element("h2","section-heading","Карточки"));
+  app.append(launch(["oral","duel","plan","listen"]),examSetup(),drawPanel(),element("h2","section-heading","Карточки"));
   for (const s of subjects.filter(s=>cardTotal(s.topics))) {
     const row = element("section","panel deck subject-"+s.id);
     const copy = element("div");
@@ -458,6 +459,7 @@ function theoryFigure(block) {
 }
 
 function theoryBlock(block) {
+  if(block.kind==="authored") return tutorText(block.text);
   if (block.kind === "heading") return element("h2", "", block.text);
   if (block.kind === "subheading") {
     return block.html ? markup(block.html, "theory-subheading", "h3")
@@ -712,14 +714,14 @@ function theory(subject, topic) {
   if (cardTotal([topic])) actions.append(trainingLink("Начать тренировку", "topic", topic.id));
   actions.append(ticketProgressButton(topic), bookmarkButton(topic, true));
   if (!topic.blocks.length) {
-    app.append(actions, neighbours(subject, topic));
+    app.append(actions,readerDesk(topic), neighbours(subject, topic));
     return;
   }
   const article = theoryArticle(topic);
   const footer = element("div", "actions end-actions");
   footer.append(button("Наверх", "secondary", () => window.scrollTo(0, 0)));
   if (cardTotal([topic])) footer.append(trainingLink("Начать тренировку", "topic", topic.id));
-  app.append(actions, searchPanel(article), article, neighbours(subject, topic), footer);
+  app.append(actions, readerDesk(topic,article),searchPanel(article), article, neighbours(subject, topic), footer);
 }
 
 function plain(html) {
@@ -1032,6 +1034,7 @@ function settings() {
     button("Скачать резервную копию", "secondary", downloadBackup),
     button("Восстановить свои карточки", "secondary", () => restore.click()), restore, notice);
   panel.append(form);
+  if(adminVerified) stack.append(link("Редакция материалов","secondary","/studio"));
   stack.append(link("Аккаунты и доступ","primary","/admin"),adminAppearancePanel(), preferences, panel);
   app.append(stack);
 }
@@ -1045,11 +1048,13 @@ function render(keepScroll = false) {
   const [view, id, sectionId] = (location.hash.slice(2) || "").split("/");
   document.querySelector(".reward")?.remove();
   stopExamClock();
+  countStudy(); stopSession?.(); stopSession=null;
   adminRefresh=null;
   app.replaceChildren();
   app.setAttribute("aria-busy", "false");
   app.dataset.page = view || "home";
-  const current = ({admin:"profile",settings:"profile",profile:"profile",history:"saved",exam:"practice",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
+  resetClock();
+  const current = ({studio:"profile",awards:"profile",pet:"profile",insights:"profile",notebook:"saved",oral:"practice",duel:"practice",listen:"practice",plan:"practice",admin:"profile",settings:"profile",profile:"profile",history:"saved",exam:"practice",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
   for (const [key, glyph] of Object.entries({home:"grid",practice:"cards",saved:"bookmark",profile:"user"})) {
     const elementId = "nav-" + key;
     const active = current === key;
@@ -1076,7 +1081,7 @@ function render(keepScroll = false) {
   else if (view === "profile") profilePage();
   else if (view === "settings") settings();
   else if (view === "admin") adminPage(id);
-  else unavailable();
+  else if (!campusRoute(view,id)) unavailable();
   window.scrollTo(0, position);
   document.title = view ? (app.querySelector("h1")?.textContent || "Предметы") + " · Сессия" : "Сессия — подготовка к экзаменам";
 }
@@ -1098,10 +1103,7 @@ async function start() {
     const response = await fetch("./data.json");
     if (!response.ok) throw new Error();
     const data = await response.json();
-    subjects = data.subjects;
-    for (const subject of subjects) {
-      for (const topic of subject.topics) topicIndex.set(topic.id, { subject, topic });
-    }
+    await installCatalog(data.subjects);
     try {
       const stored = JSON.parse(localStorage.getItem(customKey) || "{}");
       for (const [id, cards] of Object.entries(stored)) {
@@ -1122,6 +1124,7 @@ async function start() {
     window.addEventListener("hashchange", render);
     render();
     startAccounts();
+    if(accountSession && !Object.hasOwn(toolsMap,app.dataset.page) && app.dataset.page!=="theory") loadCampus().then(()=>{if(["home","profile"].includes(app.dataset.page)) refreshLibraryUI();}).catch(()=>{});
     prepareOffline();
   } catch {
     app.setAttribute("aria-busy", "false");

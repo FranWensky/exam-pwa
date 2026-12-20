@@ -1,10 +1,10 @@
+import {catalog,guideFor,publication,editorial,media} from "./editorial.mjs";
+import {studyRoute,points} from "./study.mjs";
 import { RequestError, statement, now, body, limit } from "./http.mjs";
 import { adminLogin, roleOf, activity, touch, presence, adminRoute } from "./admin.mjs";
 import { assist, validateInput } from "./tutor.mjs";
-import materials from "../data.json" with { type: "json" };
 import { digest, equalHash, passwordHash, randomHex } from "./password.mjs";
 
-const topicIds = new Set(materials.subjects.flatMap(subject => subject.topics.map(topic => topic.id)));
 const loginPattern = /^[a-z0-9_-]{3,24}$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
 const sessionDuration = 30 * 24 * 60 * 60;
@@ -15,7 +15,7 @@ function profile(user) {
 
 async function learnedTopics(env, userId) {
   const { results } = await statement(env, "SELECT topic_id FROM learned WHERE user_id = ?", userId).all();
-  return results.map(row => row.topic_id).filter(id => topicIds.has(id));
+  return results.map(row => row.topic_id);
 }
 
 async function library(env, userId) {
@@ -25,7 +25,7 @@ async function library(env, userId) {
   `, userId).all();
   const lists = { saved: [], recent: [], serverTime: Date.now() };
   for (const { kind, topic_id } of results) {
-    if (topicIds.has(topic_id)) lists[kind].push(topic_id);
+    lists[kind].push(topic_id);
   }
   return lists;
 }
@@ -36,10 +36,11 @@ async function updateLibrary(request, env, userId) {
     throw new RequestError(400, "Проверьте список изменений.");
   }
   const time = Date.now();
+  const available=(await catalog(env)).ids;
   const rows = changes.map(change => {
     if (!Array.isArray(change) || change.length !== 4) throw new RequestError(400, "Некорректная запись.");
     const [kind, id, stamp, active] = change;
-    if (!["saved", "recent"].includes(kind) || !topicIds.has(id) ||
+    if (!["saved", "recent"].includes(kind) || !available.has(id) ||
         !Number.isSafeInteger(stamp) || stamp < 1 || typeof active !== "boolean" ||
         (kind === "recent" && !active)) {
       throw new RequestError(400, "Проверьте данные билета.");
@@ -269,7 +270,8 @@ async function answerTutor(request,env,user) {
   const {revision,chat:key,...fields}=await body(request);
   const chat=chatKey(key);
   if(key!==undefined && revision===undefined) staleHistory();
-  const input=validateInput(fields);
+  const index=guideFor(await catalog(env));
+  const input=validateInput(fields,index);
   if (!input || (revision!==undefined && !validCounter(revision))) {
     throw new RequestError(400,"Проверьте вопрос и выбранный билет.");
   }
@@ -285,7 +287,7 @@ async function answerTutor(request,env,user) {
     const state=await statement(env,`SELECT ${revisionSQL} AS revision`,user.id,chat).first();
     if (revision!==state.revision) staleHistory();
   }
-  const reply=await assist(input,env.AI,env.DB,admin);
+  const reply=await assist(input,env.AI,env.DB,admin,index);
   // Older clients promised tab-only conversations and do not send a revision.
   if (revision===undefined) return reply;
   const saved=await statement(env,`
@@ -305,11 +307,16 @@ async function route(request, env, path) {
   if (method === "POST" && (path === "/register" || path === "/login")) {
     return signIn(request, env, path === "/register");
   }
-  if (!["/presence","/admin/users","/admin/user","/admin/events","/admin/access","/assistant/chats", "/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
+  if(method==="GET" && path==="/materials") return publication(env);
+  const studyPaths=["/hub","/duel","/oral","/ranking"];
+  const editorialPaths=["/studio","/upload","/correction"];
+  if (![...studyPaths,...editorialPaths,"/presence","/admin/users","/admin/user","/admin/events","/admin/access","/assistant/chats", "/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
     throw new RequestError(404, "Страница не найдена.");
   }
   const { hash, user } = await currentSession(request, env);
-  if(path==="/presence" && method==="PUT") return presence(request,env,user,topicIds);
+  if(studyPaths.includes(path)) return studyRoute(request,env,user,path);
+  if(editorialPaths.includes(path)) return editorial(request,env,user,path);
+  if(path==="/presence" && method==="PUT") return presence(request,env,user,(await catalog(env)).ids);
   if(path.startsWith("/admin/") && path!=="/admin/config") return adminRoute(request,env,path,user,hash);
   if (path === "/assistant/chats" && method === "GET") return chatList(request,env,user.id);
   if (path === "/assistant/chats" && ["POST","PUT"].includes(method)) return manageChat(request,env,user.id);
@@ -330,12 +337,13 @@ async function route(request, env, path) {
   }
   if (method === "PUT" && path === "/progress") {
     const { topic, learned } = await body(request);
-    if (!topicIds.has(topic) || typeof learned !== "boolean") {
+    if (!(await catalog(env)).ids.has(topic) || typeof learned !== "boolean") {
       throw new RequestError(400, "Такой билет не найден.");
     }
     const sql = learned ? "INSERT OR IGNORE INTO learned VALUES (?, ?)"
       : "DELETE FROM learned WHERE user_id = ? AND topic_id = ?";
     await statement(env, sql, user.id, topic).run();
+    if(learned) await points(env,user.id,"learn:"+topic,10).run();
     await activity(env,user.id,learned ? "learn" : "unlearn",topic);
     return { learned };
   }
@@ -373,6 +381,7 @@ export default {
       return new Response(null, { status: 204, headers });
     }
     try {
+      if(request.method==="GET" && new URL(request.url).pathname==="/media") return await media(request,env);
       return new Response(JSON.stringify(await route(request, env, new URL(request.url).pathname)), { headers });
     } catch (error) {
       const status = error instanceof RequestError ? error.status : 500;

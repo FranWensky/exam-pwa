@@ -13,9 +13,9 @@ function now() {
   return Math.floor(Date.now() / 1000);
 }
 
-async function body(request) {
+async function body(request,maxBytes=4096) {
   if (!request.headers.get("content-type")?.startsWith("application/json") ||
-      Number(request.headers.get("content-length")) > 4096) {
+      Number(request.headers.get("content-length")) > maxBytes) {
     throw new RequestError(400, "Некорректный запрос.");
   }
   const reader = request.body?.getReader();
@@ -27,7 +27,7 @@ async function body(request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > 4096) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new RequestError(413, "Слишком большой запрос.");
     }

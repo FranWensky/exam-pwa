@@ -31,7 +31,7 @@ export async function activity(env,id,action,topic=null) {
   } catch {console.error("Activity write failed");}
 }
 
-const pages=new Set(["home","theory","subject","exam","practice","train","result","saved","history","profile","settings","admin","chat"]);
+const pages=new Set(["campus","plan","listen","oral","duel","awards","studio","news","notebook","pet","insights","home","theory","subject","exam","practice","train","result","saved","history","profile","settings","admin","chat"]);
 export async function presence(request,env,user,publicTopics) {
   const {area,topic}=await body(request);
   if(!pages.has(area) || !((area==="theory" && typeof topic==="string" && publicTopics.has(topic)) || (area!=="theory" && topic===null))) {

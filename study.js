@@ -12,7 +12,7 @@ function applyReader() {
 
 function readingPreferences() {
   const panel = element("section","panel reading-prefs");
-  panel.append(element("h2","","Настройки чтения"),element("p","muted","Для этого устройства"));
+  panel.append(element("h2","","Настройки чтения"),element("p","muted",accountSession?"Сохраняются в аккаунте":"Для этого устройства"));
   const text = element("div","reader-sample","Предел функции в точке не зависит от её значения в этой точке.");
   const group = element("div","size-group");
   group.setAttribute("role","group");
@@ -20,7 +20,7 @@ function readingPreferences() {
   for (const [value,name] of [["normal","Обычный"],["large","Крупный"],["xl","Ещё крупнее"]]) {
     const control = button(name,"",()=>{
       readerPrefs.size = value;
-      applyReader();
+      applyReader();syncPreferences();
       for (const b of group.children) b.setAttribute("aria-pressed",String(b===control));
     });
     control.setAttribute("aria-pressed",String(value===readerPrefs.size));
@@ -32,7 +32,7 @@ function readingPreferences() {
     const box = element("input");
     box.type = "checkbox";
     box.checked = readerPrefs[key];
-    box.addEventListener("change",()=>{readerPrefs[key]=box.checked;applyReader();});
+    box.addEventListener("change",()=>{readerPrefs[key]=box.checked;applyReader();syncPreferences();});
     line.append(label,box);
     panel.append(line);
   }
@@ -210,7 +210,10 @@ function learnedCount() { return [...learnedTickets()].filter(id=>topicIndex.has
 function currentOutfit() {
   const count = learnedCount();
   const unlocked = outfits.filter(item=>item.at<=count);
-  return unlocked.find(item=>item.id===readLocal(listKey("outfit"),"auto")) || unlocked.at(-1);
+  const id=hubValue("outfit",readLocal(listKey("outfit"),"auto"));
+  if(campus?.owned.includes(id)) return {id,title:extras[id]};
+  if(id==="auto" && petMood()) return {id:petMood(),title:"Праздничный образ"};
+  return unlocked.find(item=>item.id===id) || unlocked.at(-1);
 }
 
 let mascotSerial = 0;
@@ -219,6 +222,10 @@ function mascotArt(style) {
   const key = "fcad-" + ++mascotSerial + "-";
   const clothes = {
     plain:"",
+    pilot:'<path d="M22 37h30l-5 15q-15 9-22-3zm38 0h30l-3 12q-7 12-22 3z" fill="#2493aa" stroke="#7cfaff" stroke-width="2"/><path d="M50 41h12M30 43l9-4m31 4 9-4" stroke="white" stroke-width="2"/>',
+    star:'<path d="M82 3l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z" stroke="#f77347" stroke-width="2" fill="#ffd757"/>',
+    phones:'<path d="M7 47C7 0 105 0 105 47" fill="none" stroke="#8f56db" stroke-width="7"/><path d="M7 41v20m98-20v20" stroke="#ee60c2" stroke-width="12" stroke-linecap="round"/>',
+    winter:'<path d="M23 23Q44-8 80 7L97 24Q70 11 23 23" fill="#db334c"/><path d="M23 24Q55 13 83 21" fill="none" stroke="white" stroke-width="8" stroke-linecap="round"/><circle cx="97" cy="24" r="7" fill="white"/>',
     bow:'<path d="M56 91 40 84Q36 93 40 101L56 95 72 101Q76 93 72 84L56 91" fill="#ec328c" stroke="#ab2168" stroke-width="2"/><rect x="51" y="88" width="10" height="10" rx="3" fill="#ff86c1"/>',
     specs:'<g stroke="#b899ff" stroke-width="3" fill="none"><rect x="24" y="37" width="24" height="17" rx="5"/><rect x="64" y="37" width="24" height="17" rx="5"/><path d="M48 43h16M16 40h8m64 0h8"/></g>',
     crown:'<path d="M35 21 29 4 46 12 56 1 66 12 83 4 77 21Q56 17 35 21Z" fill="#ffcb32" stroke="#c7760b" stroke-width="2" stroke-linejoin="round"/><path d="M34 10 46 16 56 6" fill="none" stroke="#fff499" stroke-width="2"/><circle cx="56" cy="13" r="3" fill="#eb367e"/>',
@@ -247,7 +254,7 @@ function mascotArt(style) {
       <path d="M17 48C18 27 36 19 56 19S94 27 95 48Q94 67 56 67T17 48" fill="url(#KEYscreen)"/>
       <path d="M17 48C18 27 36 19 56 19S94 27 95 48Q94 67 56 67T17 48" fill="url(#KEYdots)"/>
       <path d="M25 35Q33 23 54 23" stroke="white" opacity=".17" stroke-width="3" stroke-linecap="round" fill="none"/>
-      <path d="M33 40h7v10h-7zM72 40h7v10h-7zM43 50h5v5h-5zM48 55h16v5H48zM64 50h5v5h-5z" fill="#ff40cf"/>
+      <path class="pet-face" d="M33 40h7v10h-7zM72 40h7v10h-7zM43 50h5v5h-5zM48 55h16v5H48zM64 50h5v5h-5z" fill="#ff40cf"/>
       <path d="M30 70Q44 76 70 73" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"/>
       ${style==="bow"?"":clothes[style]||""}
     </g>
@@ -293,13 +300,14 @@ function petSettings() {
   const toggle=element("label","option-toggle","Показывать Фкадика на главной");
   const box=element("input");
   box.type="checkbox";
-  box.checked=!readerPrefs.hideMascot;
-  box.addEventListener("change",()=>{readerPrefs.hideMascot=!box.checked;applyReader();});
+  box.checked=petPrefs().visible;
+  box.addEventListener("change",async()=>{try{if(accountSession) await saveHub("pet",{...petPrefs(),visible:box.checked});readerPrefs.hideMascot=!box.checked;applyReader();}catch(e){box.checked=!box.checked;flash(e.message,true);}});
   toggle.append(box);
   const rack=element("div","outfit-rack");
   const caption=element("p","muted");
   const auto=button("Надевать новые автоматически","text-button",()=>choose("auto"));
-  function choose(id) {
+  async function choose(id) {
+    if(accountSession) try {await saveHub("outfit",id);} catch(e){flash(e.message,true);return;}
     storeLocal(listKey("outfit"),id);
     fill();
   }
@@ -309,7 +317,7 @@ function petSettings() {
     const current=currentOutfit();
     const next=outfits.find(item=>item.at>n);
     caption.textContent=next ? "Следующая награда — "+next.title.toLowerCase()+". Выучено "+n+" из "+next.at+"." : "Все аксессуары открыты!";
-    auto.hidden=readLocal(listKey("outfit"),"auto")==="auto";
+    auto.hidden=hubValue("outfit",readLocal(listKey("outfit"),"auto"))==="auto";
     rack.replaceChildren();
     for(const look of outfits) {
       const item=button("","outfit",()=>choose(look.id));
@@ -321,12 +329,12 @@ function petSettings() {
     }
   }
   fill();
-  panel.append(line,rack,caption,auto,toggle);
+  panel.append(line,rack,caption,auto,toggle,link("Гардероб и магазин","secondary","/pet"));
   return panel;
 }
 function unlockPet() {
   const unlocked=outfits.find(item=>item.at===learnedCount());
-  if (!unlocked || readerPrefs.hideMascot) return;
+  if (!unlocked || !petPrefs().visible) return;
   document.querySelector(".reward")?.remove();
   const notice=element("div","reward");
   notice.setAttribute("role","status");

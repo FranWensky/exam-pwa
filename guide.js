@@ -62,7 +62,7 @@ function fragments(topic) {
     }
     current += (current?"\n":"")+text;
   }
-  if (extra[topic.id]) add("Справочное дополнение. "+extra[topic.id]);
+  if (!topic.edition && extra[topic.id]) add("Справочное дополнение. "+extra[topic.id]);
   for (const block of topic.blocks) {
     if (block.kind==="figure") add(block.caption || block.alt);
     else if (block.kind==="code") add(block.text);
@@ -76,8 +76,8 @@ export function makeGuide(subjects) {
   const docs=[], byId=new Map(),index=new Map();
   for (const subject of subjects) for (const topic of subject.topics) {
     const d={id:topic.id,subject:subject.id,number:Number(topic.title.match(/№\s*(\d+)/)?.[1]),
-      label:names[subject.id]+" · "+topic.title.split(".")[0],title:topic.title.replace(/^Билет № \d+\. /,""),
-      note:extra[topic.id] ? "Справочное дополнение" : topic.answerStatus ? "Дополнительная теория" : "",
+      label:(subject.publicTitle || names[subject.id] || subject.title)+" · "+topic.title.split(".")[0],title:topic.title.replace(/^Билет № \d+\. /,""),
+      note:!topic.edition && extra[topic.id] ? "Справочное дополнение" : topic.answerStatus ? "Дополнительная теория" : "",
       parts:fragments(topic),head:new Set(terms(topic.title))};
     const keys=new Set(d.head);
     for(const p of d.parts) for(const key of p.words) keys.add(key);
