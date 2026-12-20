@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-O+ytwdV9ELggzK6/VHnK+CJGMMwjgJa61Kxl71fMz9o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev; connect-src 'self' https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f8fb">
+  <meta name="theme-color" content="#faf8f3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Сессия">
@@ -12,7 +12,7 @@
   <title>Сессия — подготовка к экзаменам</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="icon" type="image/svg+xml" href="./sessia.svg">
   <script>
     try {
       const theme = localStorage.getItem("sessia.theme");
@@ -29,6 +29,7 @@
   <script src="./chat.js" defer></script>
   <script src="./admin.js" defer></script>
   <link rel="stylesheet" href="./campus.css">
+  <link rel="stylesheet" href="./identity.css">
   <script src="./campus.js" defer></script>
   <script src="./sessions.js" defer></script>
   <script src="./desk.js" defer></script>
@@ -40,7 +41,7 @@
     <header class="topbar">
       <div class="bar">
       <a class="brand" href="#/" aria-label="Сессия, главная">
-        <img src="./icon-192.png" alt="" width="36" height="36">
+        <img src="./sessia.svg" alt="" width="44" height="44">
         <span>Сессия</span>
       </a>
       <nav class="dock" aria-label="Навигация">

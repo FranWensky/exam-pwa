@@ -147,7 +147,7 @@ function meterLine(value,max=100){
  meter.setAttribute("aria-label",Math.round(value/(max||1)*100)+"%");return meter;
 }
 const toolsMap={
- campus:["Мой день","Все инструменты","grid"],
+ campus:["Мой день","Все инструменты","day"],
  plan:["План","Календарь до экзамена","M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"],
  oral:["Экзамен","Устный или письменный","M2 9l10-5 10 5-10 5zM6 12v5q6 5 12 0v-5m4-3v8"],
  duel:["Дуэль","5 раундов с другом","M3 3l5 1 11 12-3 3L4 8zM14 20l6-6m-2 4 3 3M14 7l2-3 5-1-1 5-3 3M9 15l-4 4m-2-5 7 7M3 21l3-3"],
@@ -167,6 +167,7 @@ function launch(keys,compact=false){
   const name=element("strong","",title);
   if(["campus","news"].includes(key) && publicationData.news[0]?.id>hubValue("seen",0)) name.append(element("span","camp-dot"," •"));
   a.append(badge,compact?name:column(name,smallCopy(subtitle)));
+  if(compact && key==="campus") a.append(element("span","short-date",new Date().toLocaleDateString("ru-RU",{day:"numeric",month:"short"}).replace(".","")));
   nav.append(a);
  }
  return nav;

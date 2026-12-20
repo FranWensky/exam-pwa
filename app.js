@@ -34,7 +34,7 @@ function link(text, className, path) {
 
 function setTheme(value, persist = false) {
   document.documentElement.dataset.theme = value;
-  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#14161e" : "#f7f8fb";
+  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#141e22" : "#faf8f3";
   themeButton.replaceChildren(icon(value === "dark" ? "sun" : "moon"));
   themeButton.setAttribute("aria-label", value === "dark" ? "Включить светлую тему" : "Включить тёмную тему");
   if (persist) {
@@ -92,7 +92,7 @@ function trainingLink(label, scope, id) {
 
 function icon(name) {
   const paths = {
-    day:'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 15l3 3 5-5',
+    day:'M6 4.5h12a3 3 0 0 1 3 3V18a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7.5a3 3 0 0 1 3-3M8 2.5v4m8-4v4M3 10h18M8.5 15l2.2 2.2 4.8-4.8',
     grid:'M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm11 0h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zm11 0h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
     cards:'M5 10h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM5 6.5h14M8 3h8',
     bookmark:'M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21z',
@@ -236,7 +236,9 @@ function home() {
   const topics = subjects.flatMap(s=>s.topics);
   const stats = element("div","stats");
   stats.append(icon("book"),topicCount(subjects[0],topics.length),icon("cards"),cardCount(cardTotal(topics)));
-  title.append(element("h1","","Мои предметы"), stats);
+  const headline=element("h1","","Мои ");
+  headline.append(element("span","underlined","предметы"));
+  title.append(headline,stats);
   const {field,input} = librarySearch("Поиск по билетам");
   const identity=element("div","home-identity");
   identity.append(title);
