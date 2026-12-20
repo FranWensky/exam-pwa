@@ -107,3 +107,32 @@
  .camp-fold[open] {padding-inline:.92rem}
  .camp-fold[open] summary {margin-inline:-.92rem}
 }
+
+/* The central tab replaces the duplicate shortcut at phone and tablet widths. */
+#nav-campus {display:none}
+@media(max-width:860px){
+ .dock {grid-template-columns:repeat(5,minmax(0,1fr))}
+ .dock a,#nav-profile {min-width:0;font-size:clamp(.65rem,2.85vw,.8rem);min-height:3.1rem;white-space:nowrap;letter-spacing:-.025em}
+ #nav-campus {display:flex}
+ main > .back[href="#/campus"] {display:none}
+ #nav-campus .glyph {position:relative;isolation:isolate}
+ #nav-campus .glyph::before {content:"";position:absolute;inset:-.22rem -.66rem;background:var(--soft);border-radius:1rem;z-index:-1}
+ #nav-campus[aria-current] .glyph {color:var(--button-ink)}
+ #nav-campus[aria-current] .glyph::before {background:var(--button)}
+ .camp-quick {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .camp-quick .camp-tile[href="#/campus"] {display:none}
+}
+@media(max-width:355px){.dock a,#nav-profile{font-size:.6rem}}
+
+.narration-settings {display:grid;grid-template-columns:minmax(0,1fr) minmax(6.6rem,23%);gap:.8rem}
+.narration-timeline {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.68rem;color:var(--muted);font-size:.84rem;font-variant-numeric:tabular-nums}
+.camp-area .narration-timeline input[type=range] {display:block;margin:0;padding:0;cursor:pointer;min-height:2rem;accent-color:var(--accent);border:0;background:none}
+.narration-controls {display:grid;grid-template-columns:1fr 1.45fr 1fr;gap:.6rem}
+.narration-controls button {padding-inline:.25rem;min-width:0}
+@media(max-width:460px){
+ .camp-area .narration-settings select {font-size:.9rem;padding-inline:.4rem}
+ .narration-settings {grid-template-columns:minmax(0,1fr) 5.85rem;gap:.5rem}
+ .narration-controls {gap:.36rem}
+ .narration-controls button {font-size:clamp(.8rem,3.8vw,.94rem)}
+}
+@media(max-width:360px){.narration-settings {grid-template-columns:1fr}}

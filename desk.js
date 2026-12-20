@@ -142,57 +142,177 @@ function audioPage(root,id){
  let topic=valid?id:topicIndex.has(saved.topic)?saved.topic:topicIndex.keys().next().value;
  let part=saved.topic===topic?saved.part:0,revision=hubRev("audio"),saveQueue=Promise.resolve();
  let listIndex=valid?-1:(saved.list??-1),playing=false,serial=0,chunks=[],lastSync=0;
- const synth=window.speechSynthesis,token=accountSession?.token;
- const course=courses(false),pick=optionsList([]),speed=optionsList([0.5,0.75,1,1.25,1.5,1.75,2].map(n=>[n,n+"×"]),saved.speed||1);
- const meter=meterLine(0),caption=tagLine(""),excerpt=smallCopy(""),lists=column(),title=subhead(""),source=link("Открыть текст","text-button","/theory/"+topic);
+ let track=null,position=saved.topic===topic?saved.position:0,loading=false,controller,preference=saved.voice==="device"?"device":"studio";
+ const synth=window.speechSynthesis,token=accountSession?.token,media=new Audio();
+ media.preload="none";media.preservesPitch=true;media.setAttribute("playsinline","");
+ const course=courses(false),pick=optionsList([]),speed=optionsList([0.5,0.75,0.9,1,1.1,1.25,1.5,1.75,2].map(n=>[n,n+"×"]),saved.speed||1);
+ const voice=optionsList([["studio","Евгений · нейроголос"],["device","Голос устройства"]],preference);
+ const caption=tagLine(""),excerpt=smallCopy(""),lists=column(),title=subhead(""),source=link("Открыть текст","text-button","/theory/"+topic);
  const play=button("Слушать","primary",()=>playing?pause():speak());
+ const previous=button("Назад","secondary",()=>skip(-1)),next=button("Дальше","secondary",()=>skip(1));
+ const seek=element("input"),elapsed=element("span"),duration=element("span"),hint=smallCopy("");
+ seek.type="range";seek.min=0;seek.step=0.1;seek.setAttribute("aria-label","Позиция в записи");
+ const timeline=box("narration-timeline",elapsed,seek,duration);
+ const stamp=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
+ const recorded=()=>!!track && voice.value==="studio";
+ const currentTime=()=>Number.isFinite(position)?position:0;
+ const notice=text=>{hint.textContent=text;};
  function persist(){
-  if(!token || !campus) return;
-  const data={topic,part,speed:+speed.value,list:listIndex};
+  if(!token || !campus || loading) return;
+  const data={topic,part,speed:+speed.value,list:listIndex,voice:preference,
+    ...(recorded()?{position:Math.round(currentTime()*10)/10}:{})};
   saveQueue=saveQueue.then(async()=>{
    if(token!==accountSession?.token) return;
    revision=await saveHub("audio",data,revision);
   }).catch(e=>{if(root.isConnected) flash(e.message,true);});
   lastSync=Date.now();
  }
- function pause(){
-  ++serial;playing=false;synth?.cancel();play.textContent="Слушать";persist();
- }
  function display(){
-   meter.max=chunks.length||1;meter.value=chunks.length?part+1:0;
-   caption.textContent=(sets[listIndex]?.title||"Билет")+" · "+(chunks.length?part+1:0)+" / "+chunks.length;
-   excerpt.textContent=chunks[part]||"В билете пока нет текста для озвучивания.";
-   play.disabled=!synth||!chunks.length;
+   const size=chunks.length;
+   caption.textContent=loading?"Готовим плеер…":(sets[listIndex]?.title||"Билет")+" · "+(size?part+1:0)+" / "+size;
+   excerpt.textContent=loading?"":chunks[part]||"В билете пока нет текста для озвучивания.";
+   play.dataset.playing=String(playing);
+   excerpt.hidden=excerpt.textContent===title.textContent;
+   play.disabled=loading||(!recorded()&&!synth)||!size;
+   play.textContent=playing?"Пауза":recorded()&&currentTime()>0?"Продолжить":"Слушать";
+   previous.disabled=loading||!size||part===0;
+   next.disabled=loading||!size||part===size-1;
+   timeline.hidden=!recorded();
+   if(recorded()){
+    seek.max=track.duration;seek.value=currentTime();
+    elapsed.textContent=stamp(currentTime());duration.textContent=stamp(track.duration);
+   }
  }
- function init(){
+ function updatePosition(seconds){
+   if(!recorded()) return;
+   position=Math.min(track.duration,Math.max(0,seconds));
+   let n=part;
+   while(n>0 && track.cues[n][0]>position) n--;
+   while(n+1<track.cues.length && track.cues[n+1][0]<=position) n++;
+   if(n!==part){part=n;display();}
+   elapsed.textContent=stamp(position);seek.value=position;
+ }
+ function halt(){
+   ++serial;playing=false;
+   if(!media.paused) media.pause();
+   if(!recorded() && synth?.speaking) synth.cancel();
+   if(studyClock) countStudy();
+ }
+ function pause(){
+   if(playing && recorded() && media.readyState && !media.ended) updatePosition(media.currentTime);
+   halt();display();persist();
+ }
+ function useVoice(resume){
+   const t=topicIndex.get(topic).topic;
+   if(recorded()){
+     chunks=track.cues.map(c=>c[1]);
+     part=Math.min(part,chunks.length-1);
+     if(!Number.isFinite(position) || position>=track.duration) position=track.cues[part][0];
+     updatePosition(position);
+     notice("Озвучено с помощью Silero. Сложные формулы и примеры кода сверяйте с текстом.");
+   }else{
+     const article=theoryArticle(t);
+     chunks=[];
+     for(const child of article.children){
+      const text=child.textContent.replace(/\s+/g," ").trim();
+      chunks.push(...(text.match(/.{1,190}(?:[.!?]\s|$)|.{1,190}(?:\s|$)|.{1,190}/g)||[]));
+     }
+     if(chunks.length) chunks.unshift(t.title);
+     part=Math.min(part,Math.max(0,chunks.length-1));
+     if(!synth) notice("Для этого билета нужен синтез речи на устройстве.");
+     else if(t.edition) notice("Билет изменён в редакции. Актуальный текст читает устройство.");
+     else if(!track) notice("Запись недоступна. Можно слушать голосом устройства или повторить загрузку позже.");
+     else notice("Читает русский голос из настроек устройства.");
+   }
+   display();
+   if(resume && !play.disabled) speak();
+ }
+ async function init(resume=false,changed=false){
    const e=topicIndex.get(topic);
    title.textContent=e.topic.title;course.value=e.subject.id;
    pick.replaceChildren(...e.subject.topics.map(t=>new Option(t.title,t.id)));pick.value=topic;
    source.href="#/theory/"+topic;
-   chunks=[];
-   const article=theoryArticle(e.topic);
-   for(const child of article.children){
-    const text=child.textContent.replace(/\s+/g," ").trim();
-    chunks.push(...(text.match(/.{1,190}(?:[.!?]\s|$)|.{1,190}(?:\s|$)|.{1,190}/g)||[]));
+   controller?.abort();
+   const request=new AbortController();controller=request;
+   track=null;loading=true;chunks=[];voice.disabled=true;notice("");display();
+   media.onplaying=media.onpause=media.onended=media.ontimeupdate=media.onerror=media.onplay=null;
+   media.removeAttribute("src");media.load();
+   if(!e.topic.edition){
+    const timeout=setTimeout(()=>request.abort(),7500);
+    try{
+     const r=await fetch("./voice/"+encodeURIComponent(topic)+".json",{signal:request.signal});
+     if(!r.ok) throw Error();
+     const data=await r.json();
+     if(request!==controller || !root.isConnected) return;
+     if(data.cues?.length && data.duration>0) track=data;
+    } catch {} finally {clearTimeout(timeout);}
    }
-   if(chunks.length) chunks.unshift(e.topic.title);
-   part=Math.min(part,Math.max(0,chunks.length-1));
-   display();
+   if(request!==controller || !root.isConnected) return;
+   loading=false;
+   if(!media.canPlayType("audio/mp4")) track=null;
+   voice.options[0].disabled=!track;
+   voice.options[1].disabled=!synth;
+   voice.value=track && (preference==="studio"||!synth)?"studio":"device";
+   voice.disabled=!track||!synth;
+   if(track){
+    const active=()=>root.isConnected && controller===request && recorded();
+    media.src="./voice/"+encodeURIComponent(topic)+".m4a";
+    media.defaultPlaybackRate=+speed.value;
+    media.ontimeupdate=()=>{
+     if(!active() || media.seeking || media.paused) return;
+     updatePosition(media.currentTime);
+     if(Date.now()-lastSync>12000) persist();
+    };
+    media.onplaying=()=>{if(active() && !studyClock) resetClock();};
+    media.onpause=()=>{
+     if(!active() || !playing || media.ended || !media.paused) return;
+     updatePosition(media.currentTime);pause();
+    };
+    media.onplay=()=>{
+     if(active() && !media.paused){playing=true;display();if(!studyClock) resetClock();}
+    };
+    media.onended=()=>{if(active() && media.ended) finish();};
+    media.onerror=()=>{if(active() && media.error) playbackError();};
+   }
+   useVoice(resume);if(changed) persist();
  }
  function change(id,index=-1,start=false){
-   ++serial;synth?.cancel();playing=false;play.textContent="Слушать";
-   topic=id;part=0;listIndex=index;init();persist();if(start) speak();
+   halt();topic=id;part=0;position=0;listIndex=index;init(start,true);
+ }
+ function finish(){
+   const ids=sets[listIndex]?.ids,following=ids?.[ids.indexOf(topic)+1];
+   if(following) change(following,listIndex,true);
+   else {halt();part=0;position=0;display();persist();flash("Прослушано");}
+ }
+ function playbackError(){
+   halt();display();
+   notice("Не удалось воспроизвести запись. Проверьте соединение или выберите голос устройства.");
  }
  function speak(){
-  if(!chunks.length || !synth || !root.isConnected) return;
-  const num=++serial;synth.cancel();playing=true;play.textContent="Пауза";display();
+  if(!chunks.length || !root.isConnected || loading) return;
+  const num=++serial;
+  playing=true;display();
+  if(recorded()){
+    if(media.error) media.load();
+    media.playbackRate=+speed.value;
+    media.currentTime=currentTime();
+    media.play().catch(e=>{
+     if(num!==serial) return;
+     if(e.name==="NotAllowedError"){halt();display();notice("Нажмите «Слушать», чтобы продолжить.");}
+     else playbackError();
+    });
+    return;
+  }
+  if(!synth) return;
+  synth.cancel();
   const speech=new SpeechSynthesisUtterance(chunks[part]);speech.lang="ru-RU";speech.rate=+speed.value;
+  const voices=synth.getVoices().filter(v=>/^ru[-_]/i.test(v.lang));
+  const preferred=voices.find(v=>/neural|premium|enhanced|natural|google/i.test(v.name));
+  if(preferred) speech.voice=preferred;
   speech.onend=()=>{
    if(num!==serial || !root.isConnected) return;
-   if(part+1<chunks.length){part++;if(Date.now()-lastSync>12000) persist();speak();return;}
-   const ids=sets[listIndex]?.ids,next=ids?.[ids.indexOf(topic)+1];
-   if(next) change(next,listIndex,true);
-   else {pause();flash("Прослушано");}
+   if(part+1<chunks.length){part++;if(Date.now()-lastSync>12000) persist();speak();}
+   else finish();
   };
   speech.onerror=()=>{if(serial===num){pause();flash("Проверьте доступность русского голоса на устройстве.",true);}};
   synth.speak(speech);if(!studyClock) resetClock();
@@ -200,19 +320,42 @@ function audioPage(root,id){
  course.onchange=()=>{
    const s=subjects.find(s=>s.id===course.value);
    if(s.topics.length) change(s.topics[0].id);
-   else {flash("У этого предмета пока нет билетов");init();}
+   else {flash("У этого предмета пока нет билетов");course.value=topicIndex.get(topic).subject.id;}
  };
  pick.onchange=()=>change(pick.value);
- speed.onchange=()=>{persist();if(playing) speak();};
+ speed.onchange=()=>{
+   persist();
+   if(recorded()) media.defaultPlaybackRate=media.playbackRate=+speed.value;
+   else if(playing) speak();
+ };
+ voice.onchange=()=>{
+   const resume=playing;
+   halt();synth?.cancel();preference=voice.value;
+   position=undefined;useVoice(resume);persist();
+ };
+ seek.oninput=()=>{
+   if(!recorded()) return;
+   updatePosition(+seek.value);media.currentTime=position;display();
+ };
+ seek.onchange=persist;
  function skip(by){
    if(!chunks.length) return;
-   part=Math.min(chunks.length-1,Math.max(0,part+by));display();persist();if(playing) speak();
+   part=Math.min(chunks.length-1,Math.max(0,part+by));
+   if(recorded()){position=track.cues[part][0];media.currentTime=position;}
+   display();persist();if(playing && !recorded()) speak();
  }
+ root.append(box("camp-pair",field("Предмет",course),field("Билет",pick)),
+  sheet(caption,title,box("narration-settings",field("Голос",voice),field("Скорость",speed)),
+   timeline,box("narration-controls",previous,play,next),excerpt,source,hint));
  init();
- root.append(box("camp-pair",field("Предмет",course),field("Билет",pick)),sheet(caption,title,meter,excerpt,
-  bar(button("Назад","secondary",()=>skip(-1)),play,button("Дальше","secondary",()=>skip(1)),field("Скорость",speed)),source,
-  smallCopy(synth?"Голос предоставляет устройство. Позиция сохраняется до фрагмента. Формулы могут звучать неточно.":"В этом браузере нет синтеза речи.")));
- stopSession=()=>{if(playing) pause();};
+ const checkpoint=()=>{if(document.hidden && playing) persist();};
+ document.addEventListener("visibilitychange",checkpoint);
+ stopSession=()=>{
+  document.removeEventListener("visibilitychange",checkpoint);
+  controller?.abort();controller=null;
+  if(playing) pause();
+  media.removeAttribute("src");media.load();
+ };
  if(!accountSession){root.append(link("Войти для создания плейлистов","secondary","/profile"));return;}
  const name=entry("",60);
  let listRev=hubRev("playlists");

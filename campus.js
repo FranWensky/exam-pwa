@@ -89,7 +89,7 @@ function countStudy(){
  studyClock=0;
 }
 function resetClock(){
- if(accountSession && !document.hidden && (["theory","exam","train"].includes(app.dataset.page) || app.dataset.page==="oral" && app.querySelector("textarea") || app.dataset.page==="listen" && window.speechSynthesis?.speaking || app.dataset.page==="duel" && app.querySelector(".camp-choice"))) studyClock=Date.now();
+ if(accountSession && !document.hidden && (["theory","exam","train"].includes(app.dataset.page) || app.dataset.page==="oral" && app.querySelector("textarea") || app.dataset.page==="listen" && (window.speechSynthesis?.speaking || app.querySelector(".narration-controls [data-playing=true]")) || app.dataset.page==="duel" && app.querySelector(".camp-choice"))) studyClock=Date.now();
 }
 setInterval(()=>{countStudy();resetClock();},30000);
 document.addEventListener("visibilitychange",()=>{

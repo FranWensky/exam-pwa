@@ -92,6 +92,7 @@ function trainingLink(label, scope, id) {
 
 function icon(name) {
   const paths = {
+    day:'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 15l3 3 5-5',
     grid:'M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm11 0h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zm11 0h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
     cards:'M5 10h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM5 6.5h14M8 3h8',
     bookmark:'M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21z',
@@ -1054,11 +1055,12 @@ function render(keepScroll = false) {
   app.setAttribute("aria-busy", "false");
   app.dataset.page = view || "home";
   resetClock();
-  const current = ({studio:"profile",awards:"profile",pet:"profile",insights:"profile",notebook:"saved",oral:"practice",duel:"practice",listen:"practice",plan:"practice",admin:"profile",settings:"profile",profile:"profile",history:"saved",exam:"practice",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
-  for (const [key, glyph] of Object.entries({home:"grid",practice:"cards",saved:"bookmark",profile:"user"})) {
+  const current = ({campus:"campus",news:"campus",studio:"profile",awards:"profile",pet:"profile",insights:"profile",notebook:"saved",oral:"practice",duel:"practice",listen:"practice",plan:"practice",admin:"profile",settings:"profile",profile:"profile",history:"saved",exam:"practice",practice:"practice",train:"practice",result:"practice",saved:"saved"})[view] || "home";
+  for (const [key, glyph] of Object.entries({home:"grid",practice:"cards",campus:"day",saved:"bookmark",profile:"user"})) {
     const elementId = "nav-" + key;
     const active = current === key;
     const item = document.getElementById(elementId);
+    if (!item) continue;
     if (!item.querySelector("svg")) item.prepend(icon(glyph));
     if (active) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
