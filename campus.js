@@ -156,7 +156,7 @@ const toolsMap={
  insights:["Статистика","Время и готовность","M4 20v-6h3v6zM11 20V4h3v16zM18 20V9h3v11z"],
  awards:["Награды","Уровни и рейтинг","M7 3h10v6q0 6-5 6T7 9zM7 5H3q0 6 5 6M17 5h4q0 6-5 6M12 15v6m-5 0h10"],
  pet:["Фкадик","Образы и реакции","M4 6h16v13H4zM12 3v3M8 10v1m8-1v1m-6 3q2 2 4 0M2 11v3m20-3v3"],
- news:["Объявления","Новости от редакции","M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 21h4"],
+ news:["Уведомления","Сообщения и материалы","M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 21h4"],
  studio:["Редакция","Материалы и исправления","M4 16 17 3l4 4-13 13-5 1zM14 6l4 4"]
 };
 function launch(keys,compact=false){
@@ -165,7 +165,7 @@ function launch(keys,compact=false){
   const [title,subtitle,path]=toolsMap[key],a=link("","camp-tile","/"+key);
   const badge=path.startsWith("M")?markup('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>',"glyph","span"):icon(path);
   const name=element("strong","",title);
-  if(["campus","news"].includes(key) && publicationData.news[0]?.id>hubValue("seen",0)) name.append(element("span","camp-dot"," •"));
+  if(["campus","news"].includes(key) && publicationData.news[0]?.id>seenNews()) name.append(element("span","camp-dot"," •"));
   a.append(badge,compact?name:column(name,smallCopy(subtitle)));
   if(compact && key==="campus") a.append(element("span","short-date",new Date().toLocaleDateString("ru-RU",{day:"numeric",month:"short"}).replace(".","")));
   nav.append(a);
@@ -173,8 +173,8 @@ function launch(keys,compact=false){
  return nav;
 }
 function homeTools(){
- const area=column(launch(["campus","plan","oral","duel","listen"],true));
- if(publicationData.news[0]?.id>hubValue("seen",0)) area.append(link("Новое объявление · "+publicationData.news[0].text.slice(0,68),"camp-bulletin","/news"));
+ const area=column(launch(["plan","oral","duel","listen"],true));
+ if(publicationData.news[0]?.id>seenNews()) area.append(link("Уведомление · "+publicationData.news[0].text.slice(0,68),"camp-bulletin","/news"));
  return area;
 }
 const dayPlus=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
@@ -191,26 +191,14 @@ function levelPanel(){
 function linkPet(){
  const a=link("","camp-pet","/pet");a.append(mascotArt(currentOutfit().id));a.setAttribute("aria-label","К Фкадику");return a;
 }
-function campusHome(root){
- if(campus){
-  root.append(levelPanel());
-  const exam=campus.exams.find(e=>e.stage<2);
-  if(exam) root.append(link("Продолжить экзамен · "+topicIndex.get(exam.topic)?.topic.title,"camp-link","/oral/"+exam.id));
-  for(const s of subjects){
-   const p=hubValue("plan:"+s.id);
-   if(p) root.append(link(shortName(s)+" · "+schedule(s,p).caption,"camp-link","/plan/"+s.id));
-  }
- }
- root.append(launch(["plan","oral","duel","listen","notebook","insights","awards","pet","news",...(adminVerified?["studio"]:[])]));
- if(!campus) root.prepend(sheet(smallCopy("Войдите, чтобы сохранить планы, конспекты и результаты на всех устройствах."),link("Войти или зарегистрироваться","primary","/profile")));
-}
+function campusHome(root){ dailyAgenda(root); }
 function refreshCampusPage(){
  if(app.dataset.page==="home") refreshLibraryUI();else render(true);
 }
 function campusRoute(view,id){
  if(!Object.hasOwn(toolsMap,view)) return false;
  const main=view==="campus";
- heading(toolsMap[view][0],main?"/":"/campus",main?"Предметы":"Мой день",main?"Подготовка, тренировки и прогресс":toolsMap[view][1]);
+ heading(toolsMap[view][0],main?"/":"/campus",main?"Предметы":"Мой день",main?"":toolsMap[view][1]);
  const root=box("camp-area camp-stack",smallCopy("Загрузка…"));app.append(root);
  const logged=!!accountSession;
  if(!logged && !["campus","news","listen"].includes(view)){

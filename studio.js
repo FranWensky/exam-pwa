@@ -1,12 +1,6 @@
 "use strict";
 
-async function newsPage(root){
- await refreshCatalog();
- const {news}=publicationData;
- if(!news.length) root.append(sheet(subhead("Пока нет объявлений"),smallCopy("Здесь будут новости о материалах и экзаменах.")));
- for(const n of news) root.append(sheet(tagLine(prettyDate(n.stamp,true)),element("p","camp-snippet",n.text)));
- if(accountSession && news[0]?.id>hubValue("seen",0)) await saveHub("seen",news[0].id);
-}
+
 function encodeAttachment(file){
  if(file.size>6291456) throw Error("Файл больше 6 МБ.");
  return new Promise((resolve,reject)=>{
@@ -23,10 +17,11 @@ async function studioPage(root,id){
  const types=optionsList([["ticket","Билет"],["course","Предмет"]]);
  const note=entry("",600,"area");
  const announce=element("details","camp-fold");
- announce.append(element("summary","","Объявление для всех"),column(field("Текст уведомления на сайте",note),job("Опубликовать объявление",async()=>{
+ announce.append(element("summary","","Объявление на сайте без push"),column(field("Текст уведомления на сайте",note),job("Опубликовать объявление",async()=>{
    if(!note.value.trim()) throw Error("Введите текст.");
    await campusCall("/studio",{action:"announce",text:note.value});await refreshCatalog();note.value="";flash("Объявление опубликовано");
  })));
+ if(accountSession?.profile.role==="owner")root.append(link("Рассылка уведомлений","camp-link","/news"));
  root.append(announce,suggestions,sheet(box("camp-pair",field("Раздел",types),field("Предмет",course)),field("Материал",pick)),editor);
  function current(){return subjects.find(s=>s.id===course.value);}
  function populate(target){

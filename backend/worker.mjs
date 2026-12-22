@@ -1,3 +1,4 @@
+import {notifications,drainPush,latest} from "./push.mjs";
 import {catalog,guideFor,publication,editorial,media} from "./editorial.mjs";
 import {studyRoute,points} from "./study.mjs";
 import { RequestError, statement, now, body, limit } from "./http.mjs";
@@ -301,19 +302,21 @@ async function answerTutor(request,env,user) {
   return {...reply,...saved};
 }
 
-async function route(request, env, path) {
+async function route(request, env, path,ctx) {
   const method = request.method;
   if (method === "GET" && path === "/config") return config(env);
   if (method === "POST" && (path === "/register" || path === "/login")) {
     return signIn(request, env, path === "/register");
   }
   if(method==="GET" && path==="/materials") return publication(env);
+  if(method==="GET" && path==="/latest") return latest(env);
   const studyPaths=["/hub","/duel","/oral","/ranking"];
   const editorialPaths=["/studio","/upload","/correction"];
-  if (![...studyPaths,...editorialPaths,"/presence","/admin/users","/admin/user","/admin/events","/admin/access","/assistant/chats", "/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
+  if (![...studyPaths,...editorialPaths,"/notifications","/presence","/admin/users","/admin/user","/admin/events","/admin/access","/assistant/chats", "/assistant/history", "/assistant", "/me", "/library", "/logout", "/progress", "/admin/config"].includes(path)) {
     throw new RequestError(404, "Страница не найдена.");
   }
   const { hash, user } = await currentSession(request, env);
+  if(path==="/notifications") return notifications(request,env,user,ctx);
   if(studyPaths.includes(path)) return studyRoute(request,env,user,path);
   if(editorialPaths.includes(path)) return editorial(request,env,user,path);
   if(path==="/presence" && method==="PUT") return presence(request,env,user,(await catalog(env)).ids);
@@ -362,7 +365,8 @@ async function route(request, env, path) {
 }
 
 export default {
-  async fetch(request, env) {
+  async scheduled(controller,env,ctx){ctx.waitUntil(drainPush(env));},
+  async fetch(request, env,ctx) {
     const origin = request.headers.get("Origin");
     const headers = {
       "Cache-Control": "no-store",
@@ -382,7 +386,7 @@ export default {
     }
     try {
       if(request.method==="GET" && new URL(request.url).pathname==="/media") return await media(request,env);
-      return new Response(JSON.stringify(await route(request, env, new URL(request.url).pathname)), { headers });
+      return new Response(JSON.stringify(await route(request, env, new URL(request.url).pathname,ctx)), { headers });
     } catch (error) {
       const status = error instanceof RequestError ? error.status : 500;
       if (status === 500) console.error("Request failed", error.name);

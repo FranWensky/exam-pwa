@@ -46,7 +46,9 @@ function readerDesk(topic,article){
  const key="note:"+topic.id,notes=element("details","camp-fold"),feedback=element("details","camp-fold");
  const tools=box("camp-area camp-stack"),head=element("summary","","Конспект");
  notes.append(head);feedback.append(element("summary","","Предложить исправление"));
- const nav=bar(link("Слушать","secondary","/listen/"+topic.id),button("К заметкам","secondary",()=>{notes.open=true;notes.scrollIntoView({block:"start"});}));
+ const audio=link("Слушать","secondary","/listen/"+topic.id);
+ audio.prepend(launch(["listen"]).querySelector(".glyph"));
+ const nav=bar(audio);
  if(adminVerified) nav.append(link("Редактировать","text-button","/studio/"+topic.id));
  tools.append(nav,notes,feedback);
  if(topic.files?.length) tools.append(attachments(topic.files));
@@ -145,7 +147,28 @@ function audioPage(root,id){
  let track=null,position=saved.topic===topic?saved.position:0,loading=false,controller,preference=saved.voice==="device"?"device":"studio";
  const synth=window.speechSynthesis,token=accountSession?.token,media=new Audio();
  media.preload="none";media.preservesPitch=true;media.setAttribute("playsinline","");
- const course=courses(false),pick=optionsList([]),speed=optionsList([0.5,0.75,0.9,1,1.1,1.25,1.5,1.75,2].map(n=>[n,n+"×"]),saved.speed||1);
+ const course=courses(false),pick=optionsList([]),speed=element("input");
+ speed.type="range";speed.min="0.5";speed.max="2";speed.step="0.01";
+ const localSpeed=accountSession?0.96:readLocal("sessia.voice-speed",0.96);
+ speed.value=saved.pace===2?saved.speed:saved.speed&&![0.75,0.9,1].includes(saved.speed)?saved.speed:localSpeed;
+ speed.setAttribute("aria-label","Темп речи");
+ const rateLabel=element("output","speed-label");
+ function paintRate(){
+   rateLabel.textContent=(+speed.value).toFixed(2).replace(".",",")+"×";
+   speed.setAttribute("aria-valuetext",rateLabel.textContent);
+ }
+ paintRate();
+ const adjust=delta=>button(delta>0?"＋":"−","secondary",()=>{
+   speed.value=(+speed.value+delta).toFixed(2);
+   speed.oninput();speed.onchange();
+ });
+ const minus=adjust(-.01),plus=adjust(.01);
+ minus.setAttribute("aria-label","Медленнее на одну сотую");plus.setAttribute("aria-label","Быстрее на одну сотую");
+ const presets=bar(...[.85,.94,.96,1,1.15,1.5].map(n=>button(String(n).replace(".",",")+"×","rate-preset",()=>{
+   speed.value=n;speed.oninput();speed.onchange();
+ })));
+ const rateControl=column(box("speed-row",minus,speed,plus,rateLabel),presets);
+ let translatePosition=saved.topic===topic && saved.pace!==2;
  const voice=optionsList([["studio","Евгений · нейроголос"],["device","Голос устройства"]],preference);
  const caption=tagLine(""),excerpt=smallCopy(""),lists=column(),title=subhead(""),source=link("Открыть текст","text-button","/theory/"+topic);
  const play=button("Слушать","primary",()=>playing?pause():speak());
@@ -159,7 +182,7 @@ function audioPage(root,id){
  const notice=text=>{hint.textContent=text;};
  function persist(){
   if(!token || !campus || loading) return;
-  const data={topic,part,speed:+speed.value,list:listIndex,voice:preference,
+  const data={topic,part,pace:2,speed:+speed.value,list:listIndex,voice:preference,
     ...(recorded()?{position:Math.round(currentTime()*10)/10}:{})};
   saveQueue=saveQueue.then(async()=>{
    if(token!==accountSession?.token) return;
@@ -169,10 +192,12 @@ function audioPage(root,id){
  }
  function display(){
    const size=chunks.length;
-   caption.textContent=loading?"Готовим плеер…":(sets[listIndex]?.title||"Билет")+" · "+(size?part+1:0)+" / "+size;
+   caption.textContent=loading?"Готовим плеер…":(sets[listIndex]?.title||"Фрагмент")+" · "+(size?part+1:0)+" / "+size;
    excerpt.textContent=loading?"":chunks[part]||"В билете пока нет текста для озвучивания.";
    play.dataset.playing=String(playing);
-   excerpt.hidden=excerpt.textContent===title.textContent;
+   followingText.textContent=chunks[part+1]||"";
+   followingText.hidden=!followingText.textContent;
+   followingLabel.hidden=followingText.hidden;
    play.disabled=loading||(!recorded()&&!synth)||!size;
    play.textContent=playing?"Пауза":recorded()&&currentTime()>0?"Продолжить":"Слушать";
    previous.disabled=loading||!size||part===0;
@@ -208,7 +233,8 @@ function audioPage(root,id){
      chunks=track.cues.map(c=>c[1]);
      part=Math.min(part,chunks.length-1);
      if(!Number.isFinite(position) || position>=track.duration) position=track.cues[part][0];
-     updatePosition(position);
+     if(translatePosition && track.pace===2 && Number.isFinite(track.cues[part][2])) position=track.cues[part][0]+Math.max(0,position-track.cues[part][2]);
+     translatePosition=false;updatePosition(position);
      notice("Озвучено с помощью Silero. Сложные формулы и примеры кода сверяйте с текстом.");
    }else{
      const article=theoryArticle(t);
@@ -229,7 +255,8 @@ function audioPage(root,id){
  }
  async function init(resume=false,changed=false){
    const e=topicIndex.get(topic);
-   title.textContent=e.topic.title;course.value=e.subject.id;
+   sleeve.className="audio-cover subject-"+e.subject.id;
+   title.textContent=shortName(e.subject)+" · "+ticketLabel(e.topic);course.value=e.subject.id;
    pick.replaceChildren(...e.subject.topics.map(t=>new Option(t.title,t.id)));pick.value=topic;
    source.href="#/theory/"+topic;
    controller?.abort();
@@ -240,7 +267,7 @@ function audioPage(root,id){
    if(!e.topic.edition){
     const timeout=setTimeout(()=>request.abort(),7500);
     try{
-     const r=await fetch("./voice/"+encodeURIComponent(topic)+".json",{signal:request.signal});
+     const r=await fetch("./voice/"+encodeURIComponent(topic)+".json?pace=2",{signal:request.signal});
      if(!r.ok) throw Error();
      const data=await r.json();
      if(request!==controller || !root.isConnected) return;
@@ -256,7 +283,7 @@ function audioPage(root,id){
    voice.disabled=!track||!synth;
    if(track){
     const active=()=>root.isConnected && controller===request && recorded();
-    media.src="./voice/"+encodeURIComponent(topic)+".m4a";
+    media.src="./voice/"+encodeURIComponent(topic)+".m4a?pace=2";
     media.defaultPlaybackRate=+speed.value;
     media.ontimeupdate=()=>{
      if(!active() || media.seeking || media.paused) return;
@@ -277,7 +304,7 @@ function audioPage(root,id){
    useVoice(resume);if(changed) persist();
  }
  function change(id,index=-1,start=false){
-   halt();topic=id;part=0;position=0;listIndex=index;init(start,true);
+   halt();translatePosition=false;topic=id;part=0;position=0;listIndex=index;init(start,true);
  }
  function finish(){
    const ids=sets[listIndex]?.ids,following=ids?.[ids.indexOf(topic)+1];
@@ -323,10 +350,14 @@ function audioPage(root,id){
    else {flash("У этого предмета пока нет билетов");course.value=topicIndex.get(topic).subject.id;}
  };
  pick.onchange=()=>change(pick.value);
- speed.onchange=()=>{
-   persist();
+ speed.oninput=()=>{
+   paintRate();
    if(recorded()) media.defaultPlaybackRate=media.playbackRate=+speed.value;
-   else if(playing) speak();
+ };
+ speed.onchange=()=>{
+   if(!accountSession) storeLocal("sessia.voice-speed",+speed.value);
+   persist();
+   if(!recorded()&&playing) speak();
  };
  voice.onchange=()=>{
    const resume=playing;
@@ -344,9 +375,15 @@ function audioPage(root,id){
    if(recorded()){position=track.cues[part][0];media.currentTime=position;}
    display();persist();if(playing && !recorded()) speak();
  }
- root.append(box("camp-pair",field("Предмет",course),field("Билет",pick)),
-  sheet(caption,title,box("narration-settings",field("Голос",voice),field("Скорость",speed)),
-   timeline,box("narration-controls",previous,play,next),excerpt,source,hint));
+ const sleeve=box("audio-cover",box("cover"));
+ const controls=box("narration-controls",previous,play,next);
+ const player=sheet(box("now-playing",sleeve,column(caption,title)),timeline,controls,
+   rateControl,field("Голос",voice),hint);
+ player.classList.add("audio-player");
+ const followingLabel=tagLine("Дальше"),followingText=smallCopy("");
+ const transcript=sheet(subhead("Сейчас в билете"),excerpt,followingLabel,followingText,source);
+ transcript.classList.add("transcript");
+ root.append(box("camp-pair",field("Предмет",course),field("Билет",pick)),box("audio-space",player,transcript));
  init();
  const checkpoint=()=>{if(document.hidden && playing) persist();};
  document.addEventListener("visibilitychange",checkpoint);

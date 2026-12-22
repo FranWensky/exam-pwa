@@ -327,6 +327,7 @@ function openTutor(topic,preferred) {
   dialog.addEventListener("click",event=>{if(event.target===dialog)dialog.close();});
 
   const welcome = addMessage(undefined,"tutor-welcome");
+  if(petPrefs().visible) welcome.append(mascotArt(currentOutfit().id));
   welcome.append(element("h2","",id ? topicTitle(topic) : "Что разберём?"));
   welcome.append(element("p","", online() ? (id ?
     "Я вижу этот билет. Могу объяснить его на примере или задать вопрос как на экзамене." :

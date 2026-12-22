@@ -194,6 +194,7 @@ function credentialsForm() {
 function profilePage() {
   const session = accountSession;
   heading("Профиль", "/", "Предметы", session?.profile.name || "Гость");
+  const accountPane=box("account-view");
   if (session) {
     const account = element("section","panel account-panel");
     account.append(element("h2","","Мой аккаунт"),element("p","muted","Прогресс, планы, экзамены, плейлисты, записи, закладки и чаты доступны на всех устройствах."),syncRow());
@@ -209,21 +210,22 @@ function profilePage() {
       if (location.hash === "#/profile") render();
     });
     actions.append(link("Мой день","secondary","/campus"));
+    if (adminVerified&&session.profile.role==="owner") actions.append(link("Рассылка уведомлений","primary","/news"));
     if (adminVerified) actions.append(link("Редакция","secondary","/studio"),link("Аккаунты и доступ","primary","/admin"),link("Настройки администратора", "secondary", "/settings"));
     else if(session.profile.role==="editor") actions.append(link("Оформление сайта","primary","/settings"));
     actions.append(logout);
     account.append(actions,element("p","muted","Уровень доступа · "+(accountRoles[session.profile.role] || "Студент")));
-    app.append(account);
+    accountPane.append(account);
   } else if (accountApi) {
-    app.append(credentialsForm());
+    accountPane.append(credentialsForm());
   } else {
     const notice = element("section", "panel account-panel");
     const login = element("a", "primary", "Войти на основном сайте");
     login.href = "https://franwensky.github.io/exam-pwa/#/profile";
     notice.append(element("p", "", "Здесь прогресс сохраняется на устройстве. Для синхронизации используйте основной сайт."), login);
-    app.append(notice);
+    accountPane.append(notice);
   }
-  if(accountApi) app.append(element("p","muted account-privacy","Администрация видит профиль, текущий раздел сайта, прогресс, закладки, недавние билеты и действия в аккаунте за 30 дней. Для чатов видны количество и время обращений. Переписка, личные заметки и тексты ответов на экзаменах закрыты для панели администратора."));
+  if(accountApi) accountPane.append(element("p","muted account-privacy","Администрация видит профиль, текущий раздел сайта, прогресс, закладки, недавние билеты и действия в аккаунте за 30 дней. Для чатов видны количество и время обращений. Переписка, личные заметки и тексты ответов на экзаменах закрыты для панели администратора."));
   const progress = element("section", "panel profile-progress");
   progress.append(element("h2", "", session ? "Мой прогресс" : "Прогресс на этом устройстве"));
   const learned = learnedTickets();
@@ -239,11 +241,10 @@ function profilePage() {
       element("span", "muted", `Выучено ${count} из ${total} · ${percent}%`));
     progress.append(row);
   }
-  app.append(progress);
   const offline = element("p", "muted", offlineMessage);
   offline.id = "offline-status";
   progress.append(offline);
-  app.append(petSettings(),readingPreferences());
+  app.append(paneGroup(["Аккаунт","Прогресс","Фкадик","Чтение"],[accountPane,progress,petSettings(),readingPreferences()],"profileTab"));
 }
 
 function applyAppearance() {

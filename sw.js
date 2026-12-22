@@ -2,9 +2,9 @@
 
 const scope = self.registration.scope;
 const prefix = `sessia:${scope}:`;
-const cacheName = `${prefix}40`;
+const cacheName = `${prefix}42`;
 const paths = [
-  "./", "./index.html", "./style.css", "./identity.css", "./sessia.svg", "./accounts.js", "./library.js", "./study.js", "./threads.js", "./chat.js", "./guide.js", "./katex.min.js", "./admin.js", "./app.js", "./campus.css", "./campus.js", "./sessions.js", "./studio.js", "./desk.js", "./catalog.js", "./data.json",
+  "./", "./index.html", "./style.css", "./identity.css", "./workspace.css", "./workspace.js", "./sessia.svg", "./accounts.js", "./library.js", "./study.js", "./threads.js", "./chat.js", "./guide.js", "./katex.min.js", "./admin.js", "./app.js", "./campus.css", "./campus.js", "./sessions.js", "./studio.js", "./notices.js", "./desk.js", "./catalog.js", "./data.json",
   "./subjects.webp", "./fonts/cyrillic.woff2", "./fonts/latin.woff2",
   "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png",
 ];
@@ -55,4 +55,23 @@ self.addEventListener("fetch", event => {
       return (await cache.match(key)) || Response.error();
     }
   })());
+});
+
+self.addEventListener("push",event=>event.waitUntil((async()=>{
+  let notice;
+  try{
+    const response=await fetch("https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev/latest",{cache:"no-store",signal:AbortSignal.timeout(4500)});
+    if(response.ok)notice=(await response.json()).notice;
+  }catch{}
+  const path=notice?.target;
+  const target=/^\/(?:(?:theory|subject)\/[a-zA-Z0-9_-]+|campus|practice|duel|plan|listen|oral|notebook|awards|news)$/.test(path)?path:"/news";
+  await self.registration.showNotification("Сессия",{
+    body:notice?.text||"Новое уведомление на сайте",icon:new URL("icon-192.png",scope).href,
+    tag:"sessia-news-"+(notice?.id||0),data:{target}
+  });
+  for(const client of await self.clients.matchAll({type:"window"})) client.postMessage("news");
+})()));
+self.addEventListener("notificationclick",event=>{
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow(scope+"#"+(event.notification.data?.target||"/news")));
 });

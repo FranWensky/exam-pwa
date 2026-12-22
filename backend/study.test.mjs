@@ -81,3 +81,76 @@ test("CMS enforces roles, revisions, suggestions, files and restores",async()=>{
  const result=await send("/studio",a,{...entry,course,item:"",suggestion:null});
  await send("/progress",c,{topic:result.item,learned:true});
 });
+
+test("Only owner can broadcast. Targets must match the actual catalog",async()=>{
+ const {env,send,a,c}=await setup();
+ const msg={action:"send",text:"Новое занятие"};
+ await send("/notifications",a,msg,403);
+ env.DB.prepare("UPDATE users SET is_admin=1 WHERE login=?").bind("reader").run();
+ await send("/notifications",a,{...msg,role:"owner"},403);
+ env.DB.prepare("UPDATE users SET login='fran' WHERE login=?").bind("reader").run();
+ await send("/notifications",a,{...msg,section:"https://example.test"},400);
+ await send("/notifications",a,{...msg,course:"2",topic:"ma-ticket-26"},400);
+ await send("/notifications",a,{...msg,topic:"ma-ticket-26"},400);
+ await send("/notifications",a,{...msg,text:" "},400);
+ for(const [args,path] of [[{},"/news"],[{course:"1"},"/subject/1"],[{section:"duel"},"/duel"],[{course:"1",topic:"ma-ticket-26"},"/theory/ma-ticket-26"]]){
+   const sent=await send("/notifications",a,{...msg,...args});
+   assert.equal(sent.target,path);
+   assert.equal((await send("/latest")).notice.target,path);
+   assert.equal((await send("/materials")).news[0].target,path);
+ }
+ await send("/notifications",c,{action:"enable",endpoint:"https://example.test/fcm/send/random"},400);
+ const endpoint="https://fcm.googleapis.com/fcm/send/fake:device";
+ env.PUSH_VAPID=JSON.stringify({public:"test"});
+ await send("/notifications",c,{action:"enable",endpoint});
+ await send("/notifications",c,{action:"disable",endpoint});
+ assert.equal(env.DB.prepare("SELECT count(*) AS n FROM push_devices").bind().first().n,0);
+});
+
+test("Duel checks knowledge, withholds answers and supplies a review for every course",async()=>{
+ const {env,send,a,c}=await setup();
+ for(const course of ["1","2","3","4"]){
+  const {id}=await send("/duel",a,{action:"create",course});
+  await send("/duel",c,{id,action:"join"});
+  env.DB.prepare("UPDATE duel_rooms SET started=? WHERE id=?").bind(Date.now()-1000,id).run();
+  const url="/duel?id="+id;
+  const q=await send(url,a);
+  assert.ok(q.quiz && q.snippet.length>10 && !q.explanation && q.correct===undefined);
+  assert.equal(new Set(q.choices).size,4);
+  const mark=await send("/duel",a,{id,action:"answer",round:0,choice:0});
+  assert.ok(mark.explanation);
+  assert.equal((await send(url,c)).explanation,undefined);
+  env.DB.prepare("UPDATE duel_rooms SET started=? WHERE id=?").bind(Date.now()-101000,id).run();
+  const results=await send(url,a);
+  assert.equal(new Set(results.rounds.map(r=>r.topic)).size,5);
+  assert.equal(results.rounds[0].selected,q.choices[0]);
+  assert.ok(results.rounds.every(r=>r.solution&&r.explanation&&r.question));
+ }
+});
+
+test("Push worker signs a wakeup, skips delivered notices and removes expired subscriptions",async t=>{
+ const {drainPush,provider}=await import("./push.mjs");
+ const {generateKeyPairSync}=await import("node:crypto");
+ const {env}=await setup();
+ const jwk=generateKeyPairSync("ec",{namedCurve:"prime256v1"}).privateKey.export({format:"jwk"});
+ env.PUSH_VAPID=JSON.stringify({private:jwk,public:"example"});
+ const uid=env.DB.prepare("SELECT id FROM users WHERE login=?").bind("reader").first().id;
+ const base="https://fcm.googleapis.com/fcm/send/";
+ assert.equal(provider("https://fcm.googleapis.com.example.test/fcm/send/test"),null);
+ assert.equal(provider("https://localhost/fcm/send/test"),null);
+ for(const id of ["live","expired"])env.DB.prepare("INSERT INTO push_devices(endpoint,user_id,updated) VALUES(?,?,?)").bind(base+id,uid,Date.now()).run();
+ env.DB.prepare("INSERT INTO bulletins(editor,text,stamp,target) VALUES(?,?,?,?)").bind(uid,"Test",Date.now(),"/news").run();
+ const calls=[];
+ t.mock.method(globalThis,"fetch",async(url,settings)=>{
+  calls.push([url,settings]);
+  return new Response(null,{status:url.endsWith("expired")?410:201});
+ });
+ await drainPush(env);await drainPush(env);
+ assert.equal(calls.length,2);
+ for(const [,settings] of calls){
+  assert.match(settings.headers.Authorization,/^vapid t=.+, k=example$/);
+  assert.equal(settings.redirect,"error");
+  assert.equal(settings.body.length,0);
+ }
+ assert.equal(env.DB.prepare("SELECT endpoint FROM push_devices").bind().all().results.length,1);
+});

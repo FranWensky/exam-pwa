@@ -1,3 +1,4 @@
+import {questions} from "./questions.mjs";
 import {statement,body,limit} from "./http.mjs";
 import {catalog,guideFor,rows,fail,text} from "./editorial.mjs";
 import {randomHex,digest} from "./password.mjs";
@@ -141,15 +142,13 @@ async function duel(request,env,user) {
  const input=request.method==="GET" ? {id:new URL(request.url).searchParams.get("id")} : await body(request);
  if(input.action==="create") {
   await limit(env,"duel:"+uid,20,3600);
-  const guide=guideFor(await catalog(env));
-  const pool=guide.docs.filter(d=>d.parts.length && (!input.course || d.subject===input.course));
-  if(pool.length<5) fail("Для дуэли нужно не менее пяти билетов с текстом.");
-  const rounds=shuffled(pool).slice(0,5).map(doc=>{
-    const others=pool.filter(x=>x.subject===doc.subject && x.id!==doc.id);
-    const options=shuffled([doc,...shuffled(others.length>=3 ? others : pool.filter(x=>x.id!==doc.id)).slice(0,3)]);
-    const fragment=doc.parts.find(p=>p.text.length>95) || doc.parts[0];
-    return {topic:doc.id,snippet:fragment.text.replace(/^.*?Билет №\s*\d+\.\s*/,"").slice(0,290),
-      choices:options.map(d=>d.title.slice(0,146)),answer:options.indexOf(doc)};
+  const catalogData=await catalog(env);
+  const allowed=new Set(catalogData.subjects.filter(s=>!input.course||s.id===input.course).flatMap(s=>s.topics.map(t=>t.id)));
+  const pool=questions.filter(([id])=>allowed.has(id));
+  if(pool.length<5) fail("Для дуэли нужно не менее пяти заданий по предмету.");
+  const rounds=shuffled(pool).slice(0,5).map(([topic,snippet,correct,b,c,d,explanation])=>{
+    const choices=shuffled([correct,b,c,d]);
+    return {topic,snippet,choices,answer:choices.indexOf(correct),explanation};
   });
   const id=randomHex(12);
   await statement(env,"INSERT INTO duel_rooms(id,host,subject,created,rounds) VALUES(?,?,?,?,?)",id,uid,input.course||"",stamp,JSON.stringify(rounds)).run();
@@ -182,6 +181,6 @@ async function duel(request,env,user) {
   points:plays.filter(x=>x.player===p).reduce((sum,x)=>sum+x.points,0)}));
  const mine=plays.find(x=>x.player===uid && x.round===index);
  return {board,now:stamp,subject:r.subject,started:r.started,index,done,ends:r.started+(index+1)*duration,
-  ...(round?{snippet:round.snippet,choices:round.choices,choice:mine?.choice,correct:mine?round.answer:undefined}:{}),
-  ...(done?{rounds:rounds.map((q,i)=>({topic:q.topic,correct:plays.some(p=>p.round===i && p.player===uid && p.points>0)}))}:{})};
+  ...(round?{quiz:!!round.explanation,explanation:mine?round.explanation:undefined,snippet:round.snippet,choices:round.choices,choice:mine?.choice,correct:mine?round.answer:undefined}:{}),
+  ...(done?{rounds:rounds.map((q,i)=>({topic:q.topic,question:q.explanation?q.snippet:undefined,solution:q.choices[q.answer],explanation:q.explanation,selected:q.choices[plays.find(p=>p.round===i&&p.player===uid)?.choice],correct:plays.some(p=>p.round===i && p.player===uid && p.points>0)}))}:{})};
 }

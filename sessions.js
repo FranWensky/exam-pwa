@@ -94,7 +94,7 @@ async function oralPage(root,id){
 async function duelPage(root,id){
  if(!id){
   const course=courses();
-  root.append(sheet(subhead("Узнай билет по отрывку"),smallCopy("Пригласи друга по ссылке. У каждого 20 секунд на раунд и 4 варианта ответа. За верный выбор получишь 10 очков. Выигрывает тот, кто наберёт больше очков за пять раундов."),field("Предмет",course),
+  root.append(sheet(subhead("Пять вопросов на двоих"),smallCopy("Решайте короткие задачи по формулам, коду и определениям. На каждый вопрос — 20 секунд. Верный ответ приносит 10 очков. В конце можно разобрать ошибки и открыть теорию."),field("Предмет",course),
     job("Создать комнату",async()=>{
       const r=await campusCall("/duel",{action:"create",course:course.value});
       if(root.isConnected) location.hash="/duel/"+r.id;
@@ -127,7 +127,15 @@ async function duelPage(root,id){
      const n=r.board.find(p=>p.me).points-r.board.find(p=>!p.me).points;
      ticker.textContent="";
      stage.append(subhead(n>0?"Победа!":n===0?"Ничья":"Победа соперника"));
-     for(const q of r.rounds) stage.append(topicLink(q.topic,(q.correct?"Верно":"Повторить")+" · "+topicIndex.get(q.topic)?.topic.title));
+     for(const q of r.rounds) {
+       const t=topicIndex.get(q.topic);
+       if(!q.question){if(t) stage.append(topicLink(q.topic,(q.correct?"Верно":"Повторить")+" · "+t.topic.title));continue;}
+       const card=sheet(tagLine(q.correct?"Верно · +10":q.selected?"Ошибка":"Нет ответа"),subhead(q.question));
+       if(q.selected&&!q.correct) card.append(smallCopy("Ваш ответ — "+q.selected));
+       card.append(element("strong","","Ответ — "+q.solution),smallCopy(q.explanation));
+       if(t) card.append(topicLink(q.topic,shortName(t.subject)+" · "+ticketLabel(t.topic)));
+       stage.append(card);
+     }
      stage.append(link("Ещё дуэль","primary","/duel"));return;
    }
    if(!r.started){
@@ -137,12 +145,13 @@ async function duelPage(root,id){
      return;
    }
    if(round<0){stage.append(subhead("Оба игрока на месте!"));return;}
-   const q=sheet(tagLine("К какому билету относится текст?"),element("p","camp-snippet",r.snippet));
+   const q=sheet(tagLine(r.quiz?"Выберите ответ":"К какому билету относится текст?"),element("p","camp-snippet",r.snippet));
    r.choices.forEach((name,i)=>{
     const choice=button(name,"camp-choice",()=>{
       q.querySelectorAll("button").forEach(b=>b.disabled=true);
       poll({action:"answer",round:r.index,choice:i});
     });
+    choice.prepend(element("span","choice-letter","АБВГ"[i]));
     if(r.choice!==undefined){
      choice.disabled=true;
      if(r.correct===i) choice.classList.add("earned");
@@ -150,7 +159,7 @@ async function duelPage(root,id){
     }
     q.append(choice);
    });
-   if(r.choice!==undefined) q.append(smallCopy(r.correct===r.choice?"Верно! +10":"Правильный вариант отмечен зелёным."));
+   if(r.choice!==undefined) q.append(tagLine(r.correct===r.choice?"Верно! +10":"Ответ — "+r.choices[r.correct]),smallCopy(r.explanation||""));
    stage.append(q);if(!studyClock) resetClock();
  };
  let queued;

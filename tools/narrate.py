@@ -350,17 +350,21 @@ def render(model,topic,math,output):
             for i,(piece,phrase) in enumerate(data):
                 audio=narrate(model,phrase)
                 cues.append([round(length/RATE,3),piece])
-                gap=round(RATE*(0.39 if i==0 else 0.25))
+                pause = (0.89 if i == 0 else
+                         0.67 if len(piece) < 55 and not piece.endswith(('.', ',', ';')) else
+                         0.62 if any(char in piece for char in '=∑∫≠⇒→≤≥') else
+                         0.49 if piece.endswith(('.', '?', '!', ':')) else 0.34)
+                gap=round(RATE*pause)
                 track.writeframes(audio.tobytes())
                 track.writeframes(bytes(gap*2))
                 length+=len(audio)+gap
         subprocess.run(["ffmpeg","-v","error","-y","-i",str(source),"-c:a","aac","-b:a","48k",
                         "-movflags","+faststart",str(output)],check=True)
-    return {"duration": round(length/RATE,3),"cues":cues}
+    return {"pace":2,"duration": round(length/RATE,3),"cues":cues}
 
 
 def tickets():
-    # The guide contains labelled supplements for the three empty answers.
+    # The guide contains labelled supplements for any remaining empty answers.
     source=json.loads(Path("data.json").read_text(encoding="utf-8-sig"))
     extra=json.loads(subprocess.check_output(["node","--input-type=module","-e",
       """import {makeGuide} from './guide.js';

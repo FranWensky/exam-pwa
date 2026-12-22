@@ -4,6 +4,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "ai": { "binding": "AI", "remote": true },
+  "triggers":{"crons":["*/5 * * * *"]},
   "vars": {
     "PRIVATE_SITE_ORIGIN": "https://sessia-study.humoroustapioca64.chatgpt.site",
     "SITE_ORIGIN": "https://franwensky.github.io"

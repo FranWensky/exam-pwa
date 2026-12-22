@@ -140,13 +140,14 @@ function ticketRow({subject,topic}, mixed = false) {
   const row = element("div", "ticket-row subject-"+subject.id);
   const a = link("", "ticket", "/theory/"+topic.id);
   const meta = element("span","row-meta");
-  meta.append(element("strong","",ticketLabel(topic)));
+  const number=element("span","ticket-index",ticketLabel(topic).match(/\d+/)?.[0].padStart(2,"0") || "•");
+  number.setAttribute("aria-label",ticketLabel(topic));
   if (mixed) meta.append(element("span","",shortName(subject)));
   if (learnedTickets().has(topic.id)) meta.append(element("span","done","Выучено"));
   if (answerLabels[topic.answerStatus]) meta.append(element("span","answer-"+topic.answerStatus,answerLabels[topic.answerStatus]));
   const cards = cardTotal([topic]);
   if (cards) meta.append(element("span","",cardCount(cards)));
-  a.append(meta, element("span","row-title",topicTitle(topic)));
+  a.append(number,box("ticket-copy",element("span","row-title",topicTitle(topic)),meta));
   row.append(a, bookmarkButton(topic));
   return row;
 }
@@ -215,6 +216,13 @@ function course(subject) {
   return a;
 }
 
+function randomTicketButton(select) {
+  return button("Вытянуть билет","primary",()=>{
+    const choices=[...topicIndex.values()].filter(e=>(!select?.value || select.value===e.subject.id) && e.topic.blocks.length);
+    if(choices.length) location.hash="/theory/"+choices[Math.floor(Math.random()*choices.length)].topic.id;
+  });
+}
+
 function drawPanel(subject) {
   const panel = element("section","draw panel");
   const label = element("h2","","Случайный билет");
@@ -223,31 +231,18 @@ function drawPanel(subject) {
   select.append(new Option("Все предметы",""));
   for (const item of subjects) select.append(new Option(shortName(item),item.id));
   if (subject) select.value=subject.id;
-  const draw = button("Вытянуть билет","primary",()=>{
-    const choices = [...topicIndex.values()].filter(e=>(!select.value || select.value===e.subject.id) && e.topic.blocks.length);
-    if(choices.length) location.hash="/theory/"+choices[Math.floor(Math.random()*choices.length)].topic.id;
-  });
+  const draw=randomTicketButton(select);
   panel.append(icon("dice"),label,select,draw);
   return panel;
 }
 function home() {
-  const intro = element("header","intro");
-  const title = element("div");
-  const topics = subjects.flatMap(s=>s.topics);
-  const stats = element("div","stats");
-  stats.append(icon("book"),topicCount(subjects[0],topics.length),icon("cards"),cardCount(cardTotal(topics)));
-  const headline=element("h1","","Мои ");
-  headline.append(element("span","underlined","предметы"));
-  title.append(headline,stats);
-  const {field,input} = librarySearch("Поиск по билетам");
-  const identity=element("div","home-identity");
-  identity.append(title);
-  if (petPrefs().visible) identity.append(mascotWidget());
-  intro.append(identity,field);
+  const {field,input}=librarySearch("Поиск по всем билетам");
+  const intro=box("dashboard-top",field,link("История","history-link","/history"));
   const grid = element("div","courses");
   for (const subject of subjects) grid.append(course(subject));
   const content = element("div");
-  content.append(homeTools(),grid,drawPanel());
+  const section=box("subject-heading",element("h2","","Мои предметы"),viewTools(grid));
+  content.append(dashboardBanner(),homeTools(),section,grid);
   const recent = savedIds("recent").slice(0,3);
   if (recent.length) {
     const list = element("div","tickets");
@@ -256,6 +251,7 @@ function home() {
     bar.append(element("h2","section-heading","Недавно открытые"),link("Вся история","text-button","/history"));
     content.append(bar,list);
   }
+  content.append(drawPanel());
   const results = element("section");
   results.hidden=true;
   const count = element("h2","section-heading");
@@ -289,7 +285,7 @@ function savedPage(historyView = false) {
   const saved = link("Закладки","","/saved");
   const recent = link("История","","/history");
   (historyView ? recent : saved).setAttribute("aria-current","page");
-  tabs.append(saved,recent);
+  tabs.append(saved,recent,link("Конспекты","","/notebook"));
   const line = element("div","library-bar");
   line.append(tabs,accountSession ? syncRow() : link("Войти для синхронизации","text-button","/profile"));
   app.append(line);
@@ -309,57 +305,59 @@ function savedPage(historyView = false) {
 
 function practice() {
   heading("Тренировка");
-  app.append(launch(["oral","duel","plan","listen"]),examSetup(),drawPanel(),element("h2","section-heading","Карточки"));
+  const decks=box("deck-grid");
   for (const s of subjects.filter(s=>cardTotal(s.topics))) {
     const row = element("section","panel deck subject-"+s.id);
     const copy = element("div");
     copy.append(element("h2","",subjectName(s)),element("span","muted",cardCount(cardTotal(s.topics))));
     row.append(element("div","cover"),copy,trainingLink("Начать тренировку","subject",s.id));
-    app.append(row);
+    decks.append(row);
   }
+  app.append(paneGroup(["Экзамен","Карточки","Случайный билет"],[examSetup(),decks,drawPanel()],"practiceMode"),
+    element("h2","section-heading","Другие способы подготовки"),launch(["oral","duel","plan","listen"]));
 }
 function browse(subject,section) {
   const topics = section ? subject.topics.filter(t=>t.section===section.id) : subject.topics;
   heading(section?.title || subjectName(subject),section?"/subject/"+subject.id:"/",section?"К разделам":"Предметы",withCardCount(progressText(topics),topics));
   const actions = element("div","actions");
   if (cardTotal(topics)) actions.append(trainingLink("Тренировка по карточкам",section?"section":"subject",section?.id||subject.id));
+  subjectHeader(subject,topics,actions);
   if (!section && subject.sections.length) {
-    app.append(actions);
     for(const item of subject.sections) app.append(link(item.title,"panel section-link","/subject/"+subject.id+"/"+item.id));
     return;
   }
   const {field,input} = librarySearch("Номер или название билета");
-  const select = element("select");
-  select.setAttribute("aria-label","Статус билета");
-  for (const [title,value] of [["Все билеты","all"],["Не выучены","new"],["Выучены","done"],["В закладках","saved"]]) select.append(new Option(title,value));
+  const options=[["all","Все билеты"],["new","Не выучены"],["done","Выучены"],["saved","В закладках"]];
+  let status=options.some(([k])=>k===history.state?.filter)?history.state.filter:"all";
   const filters = element("div","filters");
-  filters.append(field,select);
+  filters.append(field);
   const list = element("div","tickets");
   const empty = element("p","empty","Нет билетов с такими условиями поиска.");
   const entries = topics.map(topic=>({subject,topic}));
   const rows = entries.map(e=>ticketRow(e));
   list.append(...rows);
   if (history.state?.query) input.value=history.state.query;
-  if (history.state?.filter) select.value=history.state.filter;
   function filter() {
-    history.replaceState({query:input.value,filter:select.value},"");
+    history.replaceState({query:input.value,filter:status},"");
     const learned = learnedTickets();
     const saved = savedIds("saved");
     let visible=0;
     entries.forEach((entry,index)=>{
       const id=entry.topic.id;
-      const visibleStatus = {all:true,new:!learned.has(id),done:learned.has(id),saved:saved.includes(id)}[select.value];
+      const visibleStatus = {all:true,new:!learned.has(id),done:learned.has(id),saved:saved.includes(id)}[status];
       rows[index].hidden=!visibleStatus || !matches(entry,input.value);
       if(!rows[index].hidden) visible++;
     });
     empty.hidden=visible>0;
   }
   input.addEventListener("input",filter);
-  select.addEventListener("change",filter);
   list.addEventListener("click",event=>{ if(event.target.closest(".bookmark")) filter(); });
   filter();
-  if (actions.children.length) app.append(actions);
-  app.append(filters,list,empty);
+  const states=switcher(options,status,value=>{
+    status=value;
+    filter();
+  },"Статус билета");
+  app.append(filters,states,list,empty);
 }
 
 
@@ -717,14 +715,14 @@ function theory(subject, topic) {
   if (cardTotal([topic])) actions.append(trainingLink("Начать тренировку", "topic", topic.id));
   actions.append(ticketProgressButton(topic), bookmarkButton(topic, true));
   if (!topic.blocks.length) {
-    app.append(actions,readerDesk(topic), neighbours(subject, topic));
+    readingSpace(subject,topic,actions);
     return;
   }
   const article = theoryArticle(topic);
   const footer = element("div", "actions end-actions");
   footer.append(button("Наверх", "secondary", () => window.scrollTo(0, 0)));
   if (cardTotal([topic])) footer.append(trainingLink("Начать тренировку", "topic", topic.id));
-  app.append(actions, readerDesk(topic,article),searchPanel(article), article, neighbours(subject, topic), footer);
+  readingSpace(subject,topic,actions,article).append(footer);
 }
 
 function plain(html) {
@@ -1063,10 +1061,12 @@ function render(keepScroll = false) {
     const active = current === key;
     const item = document.getElementById(elementId);
     if (!item) continue;
+    item.classList.remove("parent-tab");
     if (!item.querySelector("svg")) item.prepend(icon(glyph));
     if (active) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   }
+  deskNav(view);
   if (!view) home();
   else if (view === "practice") practice();
   else if (view === "saved" || view === "history") savedPage(view === "history");

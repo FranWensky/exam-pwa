@@ -24,7 +24,7 @@ export function guideFor(data) {
 }
 export async function publication(env) {
   const {version,changes}=await catalog(env);
-  const news=await rows(env,"SELECT id,text,stamp FROM bulletins ORDER BY id DESC LIMIT 50");
+  const news=await rows(env,"SELECT id,text,stamp,target FROM bulletins ORDER BY id DESC LIMIT 50");
   return {version,changes,news};
 }
 
