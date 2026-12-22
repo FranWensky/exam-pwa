@@ -295,6 +295,19 @@ def pronounce(text,math,vectors=False):
     return verbalize(s)
 
 
+# Speak grouped powers and factorials explicitly in the Maclaurin table.
+REMAINDERS = {
+    "o(xⁿ)": "о малое от икс в степени эн",
+    "o(x²ⁿ⁺²)": "о малое от икс в степени два эн плюс два",
+    "o(x²ⁿ⁺¹)": "о малое от икс в степени два эн плюс один",
+    "e^(θx)": "е в степени тета икс, умножить на икс в степени эн плюс один и разделить на факториал числа эн плюс один",
+    "x²ⁿ⁺³/": "минус единица в степени эн плюс один, умножить на косинус тета икс и на икс в степени два эн плюс три. Всё делится на факториал числа два эн плюс три",
+    "x²ⁿ⁺²/": "минус единица в степени эн плюс один, умножить на косинус тета икс и на икс в степени два эн плюс два. Всё делится на факториал числа два эн плюс два",
+    "α(α − 1)": "произведение от альфа до альфа минус эн с шагом минус один, делённое на факториал числа эн плюс один. Умножаем на сумму единицы и тета икс в степени альфа минус эн минус один, затем на икс в степени эн плюс один",
+    "(−1)ⁿxⁿ⁺¹/": "в числителе минус единица в степени эн, умноженная на икс в степени эн плюс один. В знаменателе эн плюс один, умноженное на сумму единицы и тета икс в степени эн плюс один",
+}
+
+
 def segments(topic,math):
     vectors=topic['id'].startswith('la-ticket-') and int(topic['id'].split('-')[-1])>=17
     say=lambda line:pronounce(line,math,vectors)
@@ -305,6 +318,11 @@ def segments(topic,math):
         text=plain(block)
         for line in re.split(r"[\n\r]+",text):
             line=re.sub(r"\s+"," ",line).strip(" •")
+            if topic["id"]=="ma-ticket-27" and line.startswith(("Форма Пеано Rₙ", "Форма Лагранжа Rₙ")):
+                phrase=next((v for k,v in REMAINDERS.items() if k in line),None)
+                if phrase:
+                    result.append((line,line.split(" Rₙ")[0]+". Эр с индексом эн от икс равно "+phrase+"."))
+                    continue
             while line:
                 end=len(line)
                 if end>185 or len(say(line))>420:

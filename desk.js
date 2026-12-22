@@ -255,6 +255,7 @@ function audioPage(root,id){
  }
  async function init(resume=false,changed=false){
    const e=topicIndex.get(topic);
+   const version=topic==="ma-ticket-27"?"3":"2";
    sleeve.className="audio-cover subject-"+e.subject.id;
    title.textContent=shortName(e.subject)+" · "+ticketLabel(e.topic);course.value=e.subject.id;
    pick.replaceChildren(...e.subject.topics.map(t=>new Option(t.title,t.id)));pick.value=topic;
@@ -267,7 +268,7 @@ function audioPage(root,id){
    if(!e.topic.edition){
     const timeout=setTimeout(()=>request.abort(),7500);
     try{
-     const r=await fetch("./voice/"+encodeURIComponent(topic)+".json?pace=2",{signal:request.signal});
+     const r=await fetch("./voice/"+encodeURIComponent(topic)+".json?pace="+version,{signal:request.signal});
      if(!r.ok) throw Error();
      const data=await r.json();
      if(request!==controller || !root.isConnected) return;
@@ -283,7 +284,7 @@ function audioPage(root,id){
    voice.disabled=!track||!synth;
    if(track){
     const active=()=>root.isConnected && controller===request && recorded();
-    media.src="./voice/"+encodeURIComponent(topic)+".m4a?pace=2";
+    media.src="./voice/"+encodeURIComponent(topic)+".m4a?pace="+version;
     media.defaultPlaybackRate=+speed.value;
     media.ontimeupdate=()=>{
      if(!active() || media.seeking || media.paused) return;

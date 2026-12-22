@@ -124,6 +124,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .theory .theory-example > :last-child > :last-child,
 .theory .rich :is(.example, .proof) > :last-child { margin-bottom: 0; }
 .theory .rich .equation { overflow-wrap: anywhere; }
+.theory .remainder {
+  margin-bottom: 1.15em; padding-inline-start: .9em; border-inline-start: 2px solid var(--line);
+}
+.theory .remainder p { margin: 0; line-height: 1.65; }
+.theory .remainder p + p { margin-top: .55em; }
+.theory .remainder b {
+  display: inline-block; min-width: 9.5em; color: var(--muted);
+  font-size: .88em; font-weight: 600;
+}
+.theory .remainder math { math-style: normal; }
+@media (max-width: 700px) {
+  .theory .remainder b { display: block; margin-bottom: .12em; }
+}
 .theory .rich table { display: block; overflow-x: auto; border-collapse: collapse; margin-block: .8em; }
 .theory .rich th, .theory .rich td {
   padding: .5em .7em; border: 1px solid var(--line); text-align: start; vertical-align: top;
