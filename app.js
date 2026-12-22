@@ -549,6 +549,17 @@ function theoryArticle(topic) {
   for (let index = 0; index < nodes.length;) {
     const kind = topic.blocks[index].kind;
     let after = ranges.get(index);
+    // A standalone example heading introduces the whole solution, including
+    // equations and the final answer. Explicit ranges handle nested headings.
+    if (after === undefined && kind === "subheading" && exampleLabel.test(labels[index])) {
+      after = index + 1;
+      while (after < nodes.length) {
+        const next = topic.blocks[after].kind;
+        if (next === "heading" || (next === "subheading" &&
+            !/^(?:Решение|Ответ|Проверка)(?:[.:\s]|$)/iu.test(labels[after]))) break;
+        after++;
+      }
+    }
     if (after === undefined && (kind === "code" || topic.blocks[index + 1]?.kind === "code")) {
       // Short introductions belong with the code they describe.
       const codeStart = kind === "code" ? index
