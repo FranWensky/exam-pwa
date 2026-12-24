@@ -273,6 +273,16 @@ def pronounce(text,math,vectors=False):
         if len(word)<=3 or (math and len(word)<=5):
             return " "+" ".join(LETTERS[c] for c in word.lower())+" "
         return " "+word+" "
+    if math:
+        # Read the direction of one-sided limits even when written as a superscript.
+        text = re.sub(r"→\s*([a-zA-Z]+|[0-9]+)\s*(?:⁻|−\s*0\b)", r"→ \1 слева ", text)
+        text = re.sub(r"→\s*([a-zA-Z]+|[0-9]+)\s*(?:⁺|\+\s*0\b)", r"→ \1 справа ", text)
+        text = text.replace("″", " двойной штрих ")
+        text = re.sub(r"lim\(x\s*→\s*([^)]*)\)", r"предел при икс, стремящемся к \1, ", text)
+        text = text.replace("→", " стремится к ")
+        text = re.sub(r"\bк\s+([±+−]?)∞", r"к \1 бесконечности", text)
+        cases = {"0": "нулю", "1": "единице", "2": "двум"}
+        text = re.sub(r"\bк\s+([012])(?!\w|[.,]\d|[/²³])", lambda m: "к " + cases[m[1]], text)
     s=text.replace("№"," номер ").replace("x, y ∈ ℝ","икс и игрек — действительные числа").replace(" iy"," и умножить на игрек ").replace("•"," ").replace("…"," и так далее ")
     s=re.sub(r"[CС]#"," си шарп ",s)
     s=re.sub(r"[CС]\+\+"," си плюс плюс ",s)

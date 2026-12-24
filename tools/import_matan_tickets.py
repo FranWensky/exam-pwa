@@ -29,11 +29,6 @@ QUESTION_FORMULAS = {
     24: "0/0 и ∞/∞",
     25: "∞−∞, 0·∞, ∞⁰, 0⁰ и 1^∞",
 }
-# The current answer file covers only part of these official prompts.
-PARTIAL = {
-    30: "Нет разбора асимптот и общей схемы исследования функции и построения графика.",
-}
-
 # Omit optional exercises from this edition. Each span is tied to both
 # surrounding passages and its length so later editions can still be imported.
 OPTIONAL_EXAMPLES = {
@@ -191,6 +186,22 @@ def answer_blocks(article, number, images, figure_numbers):
     return blocks
 
 
+def complete_ticket_30(article):
+    """Keep the original extrema section between the two site-authored parts."""
+    template = ET.parse(Path(__file__).with_name("ma_ticket_30.xml")).getroot()
+    for part in template.findall("section"):
+        section = article.find(f"section[@class='{part.get('class')}']")
+        if section is None or len(section) < 2 or section[0].tag != "h3":
+            raise ValueError("Проверьте структуру полной и краткой теории билета № 30.")
+        body = text(section).lower()
+        if "асимптот" in body or "схема исследования" in body:
+            if "асимптот" in body and "схема исследования" in body:
+                continue
+            raise ValueError("Сверьте новые разделы билета № 30 с ma_ticket_30.xml.")
+        slot = list(part).index(part.find("original"))
+        section[1:] = part[:slot] + section[1:] + part[slot + 1:]
+
+
 def read_tickets(answers, questions):
     articles = {}
     for attributes, html in ARTICLES.findall(answers):
@@ -205,6 +216,8 @@ def read_tickets(answers, questions):
     figure_numbers = count(1)
     for number, question in enumerate(questions, 1):
         article = articles.get(number)
+        if number == 30 and article is not None:
+            complete_ticket_30(article)
         blocks = answer_blocks(article, number, images, figure_numbers) if article is not None else []
         if article is not None and not any(block["kind"] in {"rich", "math-block"} for block in blocks):
             raise ValueError(f"Не удалось извлечь ответ на вопрос {number}.")
@@ -212,9 +225,6 @@ def read_tickets(answers, questions):
                  "title": f"Билет № {number}. {question}", "blocks": blocks, "cards": []}
         if not blocks:
             topic["answerStatus"] = "missing"
-        elif number in PARTIAL:
-            topic["answerStatus"] = "partial"
-            topic["answerNote"] = PARTIAL[number]
         topics.append(topic)
     return topics, images
 

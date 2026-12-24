@@ -23,7 +23,12 @@ test("Every ticket has text, a unique course/number and working reader prompts",
     assert.equal(match.note,"");
     assert.match(match.text,term);
   }
-  assert.ok(lookup(guide,"Матанализ, билет 30").matches[0].note);
+  const ticket30=guide.byId.get("ma-ticket-30");
+  assert.equal(ticket30.note,"");
+  const theory=ticket30.parts.map(p=>p.text).join(" ");
+  assert.match(theory,/Наклонная асимптота/);
+  assert.match(theory,/Общая схема исследования функции/);
+  assert.ok(lookup(guide,"ЛАиАГ, билет 47").matches[0].note);
   assert.ok(lookup(guide,"билет 22").clarify);
   assert.equal(lookup(guide,"билет 22").matches.length,4);
   assert.equal(lookup(guide,"Как работает метод Гаусса?").matches[0].id,"la-ticket-14");
@@ -48,7 +53,7 @@ test("Assistant requires login, validates inputs, isolates credentials and enfor
   const credentials={login:"tutorstudent",password:randomUUID()};
   const a=(await post(credentials,null,200,"/register")).token;
   const b=(await post(credentials,null,200,"/login")).token;
-  const data={question:"Объясни проще",topic:"ma-ticket-30"};
+  const data={question:"Объясни проще",topic:"la-ticket-47"};
   await post(data,null,401);
   await post(data,a,403,"/assistant","https://other.invalid");
   for(const invalid of [{role:"admin"},{question:" "},{question:"x".repeat(601)},{question:5},{previous:[]},{topic:"unknown"},{previousId:12},{question:"пароль: вымышленный"}]) {
@@ -56,7 +61,7 @@ test("Assistant requires login, validates inputs, isolates credentials and enfor
   }
   assert.equal(calls.length,0);
   const response=await post(data,a);
-  assert.deepEqual(response,{kind:"answer",answer:"Проверь знак производной.",sources:["ma-ticket-30"]});
+  assert.deepEqual(response,{kind:"answer",answer:"Проверь знак производной.",sources:["la-ticket-47"]});
   const payload=JSON.stringify(calls[0]);
   for(const forbidden of [a,credentials.login,credentials.password,env.PASSWORD_PEPPER]) assert.ok(!payload.includes(forbidden));
   assert.deepEqual(calls[0].messages.map(m=>m.role),["system","user"]);
