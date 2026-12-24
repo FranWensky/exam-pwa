@@ -77,7 +77,7 @@ GitHub Pages обслуживает приложение, а Cloudflare Worker �
 
 ## Озвучка
 
-Для учебного проекта использована [Silero TTS](https://github.com/snakers4/silero-models), Silero Team, модель v5_6_ru, голос eugene. [Лицензия модели CC BY-NC-SA 4.0](https://github.com/snakers4/silero-models/blob/master/LICENSE). Модель не входит в репозиторий. Синтез выполнен локально, с разбиением на фрагменты, адаптацией обозначений и кодированием в AAC. Код и сложные формулы сверяйте с текстом. Для оставшегося пустым билета № 29 по матанализу в аудио используется справочное дополнение из guide.js.
+Для учебного проекта использована [Silero TTS](https://github.com/snakers4/silero-models), Silero Team, модель v5_6_ru, голос eugene. [Лицензия модели CC BY-NC-SA 4.0](https://github.com/snakers4/silero-models/blob/master/LICENSE). Модель не входит в репозиторий. Синтез выполнен локально, с разбиением на фрагменты, адаптацией обозначений и кодированием в AAC. Код и сложные формулы сверяйте с текстом. Озвучены все 30 билетов по матанализу. В исходном ответе на билет № 30 пока нет асимптот и общей схемы исследования функции.
 
 Файлы находятся в voice. Для обновления записи после изменения исходных билетов запустите `python tools/narrate.py /path/to/v5_6_ru.pt --only ma-ticket-1` с нужным идентификатором. Используйте официальный пакет [Silero](https://models.silero.ai/models/tts/ru/v5_6_ru.pt), PyTorch, NumPy, Node и FFmpeg. Проверка записей и разметки запускается командой `node --test tools/narration.test.mjs`.
 
