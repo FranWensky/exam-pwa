@@ -277,7 +277,10 @@ def pronounce(text,math,vectors=False):
         # Read the direction of one-sided limits even when written as a superscript.
         text = re.sub(r"→\s*([a-zA-Z]+|[0-9]+)\s*(?:⁻|−\s*0\b)", r"→ \1 слева ", text)
         text = re.sub(r"→\s*([a-zA-Z]+|[0-9]+)\s*(?:⁺|\+\s*0\b)", r"→ \1 справа ", text)
-        text = text.replace("″", " двойной штрих ")
+        text = text.replace("″", " двойной штрих ").replace("∼", " эквивалентно ")
+        text = text.replace("√[n]", " корень степени эн из ").replace("!", " факториал ")
+        text = re.sub(r"(?<=\w)_(?=[a-zA-Z0-9])([a-zA-Z0-9])", r" с индексом \1 ", text)
+        text = text.replace("∑", " сумма ").replace("∃", " существует ").replace("∀", " для любого ")
         text = re.sub(r"lim\(x\s*→\s*([^)]*)\)", r"предел при икс, стремящемся к \1, ", text)
         text = text.replace("→", " стремится к ")
         text = re.sub(r"\bк\s+([±+−]?)∞", r"к \1 бесконечности", text)

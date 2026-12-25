@@ -321,6 +321,13 @@ function browse(subject,section) {
   heading(section?.title || subjectName(subject),section?"/subject/"+subject.id:"/",section?"К разделам":"Предметы",withCardCount(progressText(topics),topics));
   const actions = element("div","actions");
   if (cardTotal(topics)) actions.append(trainingLink("Тренировка по карточкам",section?"section":"subject",section?.id||subject.id));
+  if (subject.id === "1" && !section) {
+    const print = element("a", "secondary", "Шпаргалки для печати · PDF");
+    print.href = "./matan-cards-a4.pdf";
+    print.download = "matan-cards-a4.pdf";
+    print.title = "30 билетов на трёх листах А4. Двусторонняя печать по длинному краю";
+    actions.append(print);
+  }
   subjectHeader(subject,topics,actions);
   if (!section && subject.sections.length) {
     for(const item of subject.sections) app.append(link(item.title,"panel section-link","/subject/"+subject.id+"/"+item.id));
@@ -476,45 +483,6 @@ function theoryBlock(block) {
 // The imported notes store many worked examples as several independent blocks.
 // Each pair identifies the start and the first block after a worked example.
 const workedExamples = {
-  "ma-ticket-1": [[/^Примеры из конспекта/, "Краткая теория"]],
-  "ma-ticket-3": [[/^8\. Найти/, "Краткая теория"]],
-  "ma-ticket-4": [
-    [/^На числовой прямой для/, "Пример. Доказать"],
-    [/^Пример\. Доказать/, "2.2. Свойства"],
-  ],
-  "ma-ticket-6": [
-    [/^Пример 1\s/, "Пример 4"],
-    [/^Пример 4\s/, "Пример 6"],
-    [/^Пример 6\s/, "2.5. Монотонные"],
-  ],
-  "ma-ticket-7": [[/^Пример 2\s/, "Краткая теория"]],
-  "ma-ticket-8": [
-    [/^Пример\. Доказать по Коши/, "4.1. Предел на бесконечности"],
-    [/^Пример\. Найти односторонние пределы/, "4.3. Свойства"],
-  ],
-  "ma-ticket-10": [
-    [/^Примеры сравнения/, "Пример на определение"],
-    [/^Пример на определение/, "Основные эквивалентности"],
-    [/^Примеры вычисления пределов/, "Краткая теория"],
-  ],
-  "ma-ticket-11": [[/^Пример\. Доказать непрерывность/, "Краткая теория"]],
-  "ma-ticket-13": [
-    [/^Пример\. Разные односторонние пределы/, "Точка устранимого разрыва"],
-    [/^Пример\. Устранить разрыв/, "Точка разрыва II рода"],
-    [/^Пример\. Определить род/, "Порядок нахождения"],
-  ],
-  "ma-ticket-17": [
-    [/^Пример 1\./, "Пример 2."],
-    [/^Пример 2\./, "Теорема о производной обратной функции"],
-  ],
-  "ma-ticket-18": [
-    [/^Пример 1\. Найти производную/, "Замечание."],
-    [/^Пример\. Найти производную из соотношения/, "10.3. Производная"],
-    [/^Пример\. Найти вторую производную/, "Краткая теория"],
-  ],
-  "ma-ticket-20": [[/^Пример\. Приближённо вычислить/, "9.2. Инвариантность"]],
-  "ma-ticket-21": [[/^Пример 2\. Найти/, "10.2. Дифференциалы"]],
-  "ma-ticket-24": [[/^Продолжение примера/, "Краткая теория"]],
   "la-ticket-8": [[/^Пример\. Для A =/, "Матричные уравнения"]],
   "la-ticket-14": [[/^Пример$/, "Краткая теория"]],
   "la-ticket-28": [[/^Пример из конспекта$/, "Краткая теория"]],

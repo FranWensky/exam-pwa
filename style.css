@@ -159,6 +159,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   margin-block: .7em 1em; padding: .6em .75em; background: var(--soft); border-radius: 11px;
   overflow-x: auto; overflow-wrap: anywhere;
 }
+.theory .formula-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55em 1.1em; }
+@media (max-width: 430px) {
+  .theory .math-block:has(.formula-row) { padding-inline: .5em; }
+  .theory .formula-row .typeset-math { font-size: .99em; }
+}
 .theory .math-block > div + div { margin-top: .3em; }
 .theory .math-block p { margin: 0; white-space: normal; }
 .math-match { background: #f9df7d; color: #272022; border-radius: 3px; }
