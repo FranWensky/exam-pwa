@@ -1,6 +1,7 @@
 "use strict";
 
-const accountApi = ["franwensky.github.io","sessia-study.humoroustapioca64.chatgpt.site"].includes(location.hostname) && document.querySelector('meta[name="sessia-api"]')?.content.trim();
+const localPreview = location.hostname==="127.0.0.1" && document.querySelector('meta[name="local-preview"]');
+const accountApi = localPreview ? location.origin+"/" : ["franwensky.github.io","sessia-study.humoroustapioca64.chatgpt.site"].includes(location.hostname) && document.querySelector('meta[name="sessia-api"]')?.content.trim();
 const accountKey = "sessia.session.v1";
 const guestKey = "sessia.guest-progress.v1";
 const appearanceKey = "sessia.appearance.v1";
@@ -49,13 +50,14 @@ function setAccount(session) {
 }
 
 async function requestAccount(path, { method = "GET", data, token } = {}) {
+  if (!navigator.onLine) throw new Error("Нет подключения к интернету.");
   if (!accountApi) throw new Error("Сервис аккаунтов ещё не подключён.");
   const headers = { Accept: "application/json" };
   if (data !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
   let response;
   try {
-    response = await fetch(new URL(path, accountApi), {
+    response = await fetch(new URL(localPreview?"/local-api"+path:path, accountApi), {
       method, headers, body: data === undefined ? undefined : JSON.stringify(data),
       signal: AbortSignal.timeout(["/assistant","/upload","/oral"].includes(path) ? 45000 : 9000),
     });
@@ -84,10 +86,13 @@ function ticketProgressButton(topic) {
   const group = element("div", "ticket-progress");
   const feedback = element("p", "muted");
   feedback.setAttribute("role", "status");
-  const control = button("", "secondary learned-button", async () => {
+  const repeat = button("Повторить","secondary repeat-button",()=>save(false));
+  const control = button("", "secondary learned-button",()=>save(!learnedTickets().has(topic.id)));
+  async function save(learned){
     const session = accountSession;
-    const learned = !learnedTickets().has(topic.id);
-    control.disabled = true;
+    trackOpening(topic);
+    if(learned===learnedTickets().has(topic.id)){update();return;}
+    repeat.disabled = control.disabled = true;
     feedback.textContent = "";
     try {
       if (session) {
@@ -109,19 +114,20 @@ function ticketProgressButton(topic) {
         location.hash = "/profile";
       }
     } finally {
-      control.disabled = false;
+      repeat.disabled = control.disabled = false;
     }
-  });
+  }
   function update() {
     const marked = learnedTickets().has(topic.id);
-    control.textContent = marked ? "Выучено" : "Отметить как выученный";
+    control.textContent = "Выучено";
+    repeat.setAttribute("aria-pressed",String(!marked));
     control.prepend(icon("check"));
     control.title = marked ? "Снять отметку" : "Отметить как выученный";
     control.setAttribute("aria-pressed", String(marked));
   }
   control.addEventListener("sync",update);
   update();
-  group.append(control, feedback);
+  group.append(repeat,control, feedback);
   return group;
 }
 
@@ -243,7 +249,7 @@ function profilePage() {
   }
   const offline = element("p", "muted", offlineMessage);
   offline.id = "offline-status";
-  progress.append(offline);
+  progress.append(offline,profileExtras());
   app.append(paneGroup(["Аккаунт","Прогресс","Фкадик","Чтение"],[accountPane,progress,petSettings(),readingPreferences()],"profileTab"));
 }
 

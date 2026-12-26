@@ -127,7 +127,7 @@ const prettyDate=(stamp,time=false)=>new Date(stamp).toLocaleString("ru-RU",{day
 function flash(text,error=false){
  document.querySelector(".camp-flash")?.remove();
  const node=element("div","camp-flash"+(error?" is-error":""),text);
- node.setAttribute("role","status");document.body.append(node);
+ node.setAttribute("role","status");(document.querySelector("dialog[open]")||document.body).append(node);
  setTimeout(()=>node.remove(),4400);
 }
 function job(label,fn,cls="primary"){
@@ -343,7 +343,7 @@ function petPage(root){
  let timer;
  const persist=()=>{
    document.documentElement.classList.toggle("camp-still",!pet.motion);
-   clearTimeout(timer);timer=setTimeout(()=>{if(accountSession?.token===token) saveHub("pet",{...pet}).catch(e=>flash(e.message,true));},280);
+   clearTimeout(timer);timer=setTimeout(()=>{if(accountSession?.token===token) saveHub("pet",{...pet}).then(floatPet).catch(e=>flash(e.message,true));},280);
  };
  const token=accountSession.token;
  const toggle=(label,key)=>{
@@ -351,7 +351,7 @@ function petPage(root){
    const row=element("label","camp-row");row.append(check,label);return row;
  };
  root.append(box("camp-banner",column(tagLine(petMood()?"Праздничный образ":"Фкадик · "+pet.taps),subhead(studyStreak()>2?"Вот это серия!":learnedCount()?"Ещё один билет?":"Знакомимся?"),caption),art),
- sheet(toggle("Показывать на главной","visible"),toggle("Анимации","motion"),button("Спросить Фкадика","secondary",()=>openTutor())),
+ sheet(toggle("Показывать Фкадика","visible"),toggle("Анимации","motion"),button("Спросить Фкадика","secondary",()=>openTutor())),
  subhead("Гардероб · "+campus.balance+" XP"),smallCopy("Покупки расходуют доступные очки. Уровень и место в рейтинге сохраняются."));
  const grid=box("camp-pair");
  const wear=async id=>{await saveHub("outfit",id);render(true);};

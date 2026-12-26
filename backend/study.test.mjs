@@ -154,3 +154,19 @@ test("Push worker signs a wakeup, skips delivered notices and removes expired su
  }
  assert.equal(env.DB.prepare("SELECT endpoint FROM push_devices").bind().all().results.length,1);
 });
+
+test("Saved deadlines, hidden subjects and repeat intervals belong to the account",async()=>{
+ const {send,a,b,c}=await setup();
+ const values={
+  hidden:["3"],"plan:1":{minutes:35,date:"2027-01-17"},
+  "review:ma-ticket-27":{tags:["#доска","#повтор"],grade:"red",due:Date.now()+600000,level:0,url:"https://example.org/a.pdf#page=33",ref:"Лекция 5"}
+ };
+ for(const [name,value] of Object.entries(values))await send("/hub",a,{name,value,rev:0});
+ assert.deepEqual(Object.fromEntries((await send("/hub",b)).data.map(r=>[r.name,r.value])),values);
+ assert.equal((await send("/hub",c)).data.length,0);
+ await send("/hub",b,{name:"hidden",value:["unknown"],rev:1},400);
+ await send("/hub",b,{name:"review:ma-ticket-27",value:{tags:["bad tag"]},rev:1},400);
+ await send("/hub",b,{name:"review:ma-ticket-27",value:{url:"javascript:void(0)"},rev:1},400);
+ await send("/hub",b,{name:"hidden",value:[],rev:1});
+ assert.deepEqual((await send("/hub",a)).data.find(x=>x.name==="hidden").value,[]);
+});

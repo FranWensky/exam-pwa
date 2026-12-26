@@ -24,6 +24,16 @@ export async function dashboard(env,id) {
  ]);
  return {completed:completed.map(t=>t.topic),bests,data:data.map(r=>({name:r.name,value:JSON.parse(r.payload),rev:r.rev})),days,...score,owned:purchases.map(p=>p.reason.slice(4)),exams,rooms,hits:weak.length,today:day(),prices};
 }
+function validReview(v){
+ return !!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).every(key=>["image","url","ref","tags","level","grade","due"].includes(key))&&
+ (v.image===undefined||typeof v.image==="string"&&v.image.length<=105000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(v.image))&&
+ (v.url===undefined||typeof v.url==="string"&&v.url.length<=1024&&(!v.url||/^https?:\/\/[^\s]+$/i.test(v.url)))&&
+ (v.ref===undefined||typeof v.ref==="string"&&v.ref.length<=160)&&
+ (v.tags===undefined||Array.isArray(v.tags)&&v.tags.length<=8&&v.tags.every(t=>typeof t==="string"&&/^#[\p{L}\p{N}_-]{1,32}$/u.test(t)))&&
+ (v.level===undefined||Number.isInteger(v.level)&&v.level>=0&&v.level<=5)&&
+ (v.grade===undefined||["red","yellow","green"].includes(v.grade))&&
+ (v.due===undefined||Number.isSafeInteger(v.due)&&v.due>0&&v.due<8640000000000000);
+}
 async function setValue(env,id,input) {
  const {name,value:v,rev}=input;
  if(!text(name,100) || !Number.isSafeInteger(rev) || rev<0) fail();
@@ -32,6 +42,8 @@ async function setValue(env,id,input) {
  const topic=t=>items.ids.has(t);
  const integer=(n,max)=>Number.isInteger(n) && n>=0 && n<=max;
  const rules={
+  hidden:()=>Array.isArray(v)&&v.length<=items.subjects.length&&v.every(id=>items.subjects.some(s=>s.id===id)),
+  review:()=>topic(key)&&validReview(v),
   note:()=>topic(key) && text(v.text,12000,true) && Array.isArray(v.marks) && v.marks.length<=60 &&
     v.marks.every(m=>text(m.quote,600) && text(m.comment,800,true) && ["yellow","mint","rose"].includes(m.color) && integer(m.start,10000000)),
   plan:()=>items.subjects.some(s=>s.id===key) && /^\d{4}-\d{2}-\d{2}$/.test(v.date) && Number.isFinite(Date.parse(v.date)) && integer(v.minutes,720) && v.minutes>=5,
@@ -44,7 +56,7 @@ async function setValue(env,id,input) {
   preferences:()=>["light","dark"].includes(v.theme) && ["normal","large","xl"].includes(v.size) && typeof v.spaced==="boolean" && typeof v.noSnow==="boolean",
   pet:()=>typeof v.visible==="boolean" && typeof v.motion==="boolean" && integer(v.taps,9999)
  };
- if(!Object.hasOwn(rules,type) || (["plan","note","draft"].includes(type)?name!==type+":"+key:name!==type)) fail();
+ if(!Object.hasOwn(rules,type) || (["plan","note","draft","review"].includes(type)?name!==type+":"+key:name!==type)) fail();
  if(v!==null && !rules[type]()) fail("Проверьте содержимое записи.");
  if(type==="draft" && (![0,1].includes(input.stage) || !(await statement(env,"SELECT 1 FROM study_exams WHERE user_id=? AND id=? AND stage=?",id,key,input.stage).first()))) fail("Этап уже завершён.",409);
  if(type==="outfit" && Object.hasOwn(prices,v) && !(await statement(env,"SELECT 1 FROM study_points WHERE user_id=? AND reason=?",id,"buy:"+v).first())) fail("Аксессуар ещё не куплен.");

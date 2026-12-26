@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-O+ytwdV9ELggzK6/VHnK+CJGMMwjgJa61Kxl71fMz9o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev; connect-src 'self' https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#faf8f3">
+  <meta name="theme-color" content="#f1f6fc">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Сессия">
@@ -19,7 +19,7 @@
       if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
     } catch {}
   </script>
-  <link rel="preload" href="./fonts/cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
   <meta name="sessia-api" content="https://sessia-exam-accounts.bsuir-telegram-bot.workers.dev/">
   <script src="./accounts.js" defer></script>
@@ -37,6 +37,11 @@
   <script src="./studio.js" defer></script>
   <link rel="stylesheet" href="./workspace.css">
   <script src="./workspace.js" defer></script>
+  <link rel="stylesheet" href="./design.css">
+  <link rel="stylesheet" href="./glass.css">
+  <script src="./recall.js" defer></script>
+  <script src="./building.js" defer></script>
+  <script src="./focus.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -44,7 +49,7 @@
     <header class="topbar">
       <div class="bar">
       <a class="brand" href="#/" aria-label="Сессия, главная">
-        <img src="./sessia.svg" alt="" width="44" height="44">
+        <i class="university" aria-hidden="true"></i>
         <span>Сессия</span>
       </a>
       <nav class="dock" aria-label="Навигация">
@@ -54,10 +59,14 @@
         <a id="nav-saved" href="#/saved">Закладки</a>
         <a id="nav-profile" href="#/profile">Профиль</a>
       </nav>
-      <nav id="study-nav" aria-label="Учебные инструменты"></nav>
+
+      <div class="utility">
+      <div id="search-slot"></div>
+      <a class="history-link" href="#/history" aria-label="История">История</a>
       <a id="announcements" class="icon-button" href="#/news" aria-label="Уведомления"></a>
       <button id="theme" class="icon-button" type="button" aria-label="Переключить тему"></button>
-      </div>
+      <a id="profile-link" href="#/profile" aria-label="Профиль"></a>
+    </div></div>
     </header>
     <aside id="site-announcement" class="site-announcement" hidden></aside>
     <main id="app" aria-busy="true">

@@ -79,7 +79,7 @@ function changeLists(edits) {
   storeLocal(listKey("recent"), lists.recent.slice(0,12));
   if (accountSession) syncLibrary();
 }
-function remember(topic) { changeLists([["recent",topic.id,true]]); }
+function remember(topic) { trackOpening(topic);changeLists([["recent",topic.id,true]]); }
 
 function useSnapshot(snapshot) {
   if (!snapshot || !Array.isArray(snapshot.saved) || !Array.isArray(snapshot.recent)) {
@@ -106,7 +106,7 @@ function refreshLibraryUI() {
   if (page === "theory" || page === "exam" || page === "practice") {
     // Don't reset search highlights, the countdown or the reader's scroll.
     for (const b of app.querySelectorAll(".bookmark, .learned-button, .exam-setup")) b.dispatchEvent(new Event("sync"));
-  } else if (["home","saved","history","subject","profile"].includes(page) ||
+  } else if (["home","saved","history","subject","profile","progress"].includes(page) ||
              (page === "settings" && (!adminVerified || !app.querySelector(".admin-toggle"))) ||
              (page === "admin" && (!adminVerified || !app.querySelector(".admin-workspace")))) {
     const focus = document.activeElement;
@@ -116,7 +116,7 @@ function refreshLibraryUI() {
     render(true);
     if (choice && app.querySelector(".draw select")) app.querySelector(".draw select").value=choice;
     if (input) {
-      const current = app.querySelector(".library-search input");
+      const current = document.querySelector(".library-search input");
       current?.focus({preventScroll:true});
       current?.setSelectionRange(start,start);
     }

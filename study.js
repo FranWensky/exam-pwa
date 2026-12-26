@@ -80,7 +80,7 @@ function examSetup() {
   const course = option("Предмет","course",[["","Все предметы"],...subjects.map(s=>[s.id,shortName(s)])],"");
   const source = option("Билеты","source",[["any","С ответами"],["new","Не выучены"],["saved","Из закладок"]],"any");
   const count = option("Количество","count",[[3,"3 билета"],[5,"5 билетов"],[10,"10 билетов"]],5);
-  const duration = option("На ответ","duration",[[0,"Без таймера"],[1,"1 минута"],[3,"3 минуты"],[5,"5 минут"]],3);
+  const duration = option("На ответ","duration",[[0,"Без таймера"],[1,"1 минута"],[2,"2 минуты"],[3,"3 минуты"],[5,"5 минут"]],3);
   const footer = element("div","exam-footer");
   const hint = element("span","muted");
   hint.setAttribute("aria-live","polite");
@@ -169,7 +169,7 @@ function examPage() {
       remember(topic);
       render();
     });
-    question.append(draft,element("p","muted","Черновик виден только вам и исчезнет после оценки."),reveal);
+    question.append(draft,outlineSteps(topic),element("p","muted","Черновик виден только вам и исчезнет после оценки."),reveal);
     if (exam.minutes) {
       const tick = ()=>{
         const left = Math.max(0,Math.ceil((exam.deadline-Date.now())/1000));
@@ -184,7 +184,7 @@ function examPage() {
     timer.textContent="Самопроверка";
     if (exam.draft.trim()) question.append(element("p","draft-copy",exam.draft));
     if (topic.answerStatus && answerLabels[topic.answerStatus]) question.append(element("p","muted",answerLabels[topic.answerStatus]));
-    const actions = element("div","exam-ratings");
+    const actions = column();
     function grade(repeat) {
       if (repeat) exam.repeat.push(topic.id);
       exam.index++;
@@ -193,8 +193,17 @@ function examPage() {
       exam.deadline=Date.now()+exam.minutes*60000;
       render();
     }
-    actions.append(button("Повторить","secondary",()=>grade(true)),button("Знаю","primary",()=>grade(false)));
-    app.append(theoryArticle(topic),actions);
+    let locked=false;
+    const commit=async(value,due)=>{
+      if(locked)return;
+      locked=true;
+      try{
+        await gradeTicket(topic.id,value,due);
+        if(app.contains(actions))grade(value!=="green");
+      }catch(e){flash(e.message,true);}finally{locked=false;}
+    };
+    actions.append(ratingSet(value=>commit(value)),delays(topic.id,due=>commit("yellow",due)));
+    app.append(actions,theoryArticle(topic));
   }
 }
 
@@ -301,7 +310,7 @@ function petSettings() {
   const box=element("input");
   box.type="checkbox";
   box.checked=petPrefs().visible;
-  box.addEventListener("change",async()=>{try{if(accountSession) await saveHub("pet",{...petPrefs(),visible:box.checked});readerPrefs.hideMascot=!box.checked;applyReader();}catch(e){box.checked=!box.checked;flash(e.message,true);}});
+  box.addEventListener("change",async()=>{try{if(accountSession) await saveHub("pet",{...petPrefs(),visible:box.checked});readerPrefs.hideMascot=!box.checked;applyReader();floatPet();}catch(e){box.checked=!box.checked;flash(e.message,true);}});
   toggle.append(box);
   const rack=element("div","outfit-rack");
   const caption=element("p","muted");
@@ -333,6 +342,9 @@ function petSettings() {
   return panel;
 }
 function unlockPet() {
+  floatPet();
+  const buddy=document.querySelector(".live-pet");
+  if(buddy){buddy.classList.add("celebrate");setTimeout(()=>buddy.classList.remove("celebrate"),920);}
   const unlocked=outfits.find(item=>item.at===learnedCount());
   if (!unlocked || !petPrefs().visible) return;
   document.querySelector(".reward")?.remove();

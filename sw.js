@@ -2,10 +2,12 @@
 
 const scope = self.registration.scope;
 const prefix = `sessia:${scope}:`;
-const cacheName = `${prefix}50`;
+const cacheName = `${prefix}52`;
 const paths = [
   "./", "./index.html", "./style.css", "./identity.css", "./workspace.css", "./workspace.js", "./sessia.svg", "./accounts.js", "./library.js", "./study.js", "./threads.js", "./chat.js", "./guide.js", "./katex.min.js", "./admin.js", "./app.js", "./campus.css", "./campus.js", "./sessions.js", "./studio.js", "./notices.js", "./desk.js", "./catalog.js", "./data.json",
   "./matan-cards-a4.pdf", "./subjects.webp", "./fonts/cyrillic.woff2", "./fonts/latin.woff2",
+  "./glass.css", "./building.js", "./focus.js", "./figures/bsuir.svg", "./design.css", "./recall.js", "./figures/study.svg", "./figures/course-1.svg", "./figures/course-2.svg", "./figures/course-3.svg", "./figures/course-4.svg",
+  "./fonts/inter-cyrillic-wght-normal.woff2", "./fonts/inter-latin-wght-normal.woff2", "./fonts/jetbrains-mono-cyrillic-wght-normal.woff2", "./fonts/jetbrains-mono-latin-wght-normal.woff2",
   "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png",
 ];
 const assets = new Set(paths.map(path => new URL(path, scope).href));
@@ -26,6 +28,19 @@ self.addEventListener("install", event => {
   })());
 });
 
+self.addEventListener("message",event=>{
+ if(event.data!=="refresh"||!event.ports[0])return;
+ event.waitUntil((async()=>{
+  try{
+   const cache=await caches.open(cacheName);
+   const get=path=>new Request(new URL(path,scope),{cache:"reload"});
+   const data=await (await fetch(get("./data.json"))).json();
+   const pictures=data.subjects.flatMap(s=>s.topics.flatMap(t=>t.blocks.filter(b=>b.kind==="figure"&&figurePath.test(b.src)).map(b=>b.src)));
+   await cache.addAll([...new Set([...paths,...pictures])].map(get));
+   event.ports[0].postMessage(true);
+  }catch{event.ports[0].postMessage(false);}
+ })());
+});
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {

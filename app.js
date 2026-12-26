@@ -34,7 +34,7 @@ function link(text, className, path) {
 
 function setTheme(value, persist = false) {
   document.documentElement.dataset.theme = value;
-  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#141e22" : "#faf8f3";
+  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#0e151f" : "#f1f6fc";
   themeButton.replaceChildren(icon(value === "dark" ? "sun" : "moon"));
   themeButton.setAttribute("aria-label", value === "dark" ? "Включить светлую тему" : "Включить тёмную тему");
   if (persist) {
@@ -92,6 +92,10 @@ function trainingLink(label, scope, id) {
 
 function icon(name) {
   const paths = {
+    next:'M5 12h14m-6-6 6 6-6 6',
+    chat:'M21 11a9 8 0 0 1-12 8l-6 2 2-5A9 8 0 1 1 21 11ZM8 10h8m-8 4h5',
+    maybe:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M9 9a3 3 0 1 1 4 3l-1 2m0 3h.1',
+    again:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M9 9l6 6m0-6-6 6',
     day:'M6 4.5h12a3 3 0 0 1 3 3V18a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7.5a3 3 0 0 1 3-3M8 2.5v4m8-4v4M3 10h18M8.5 15l2.2 2.2 4.8-4.8',
     grid:'M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm11 0h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zm11 0h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
     cards:'M5 10h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM5 6.5h14M8 3h8',
@@ -143,7 +147,7 @@ function ticketRow({subject,topic}, mixed = false) {
   const number=element("span","ticket-index",ticketLabel(topic).match(/\d+/)?.[0].padStart(2,"0") || "•");
   number.setAttribute("aria-label",ticketLabel(topic));
   if (mixed) meta.append(element("span","",shortName(subject)));
-  if (learnedTickets().has(topic.id)) meta.append(element("span","done","Выучено"));
+  meta.append(statusLabel(studyState(topic.id)));
   if (answerLabels[topic.answerStatus]) meta.append(element("span","answer-"+topic.answerStatus,answerLabels[topic.answerStatus]));
   const cards = cardTotal([topic]);
   if (cards) meta.append(element("span","",cardCount(cards)));
@@ -183,7 +187,7 @@ document.addEventListener("keydown", event=>{
   if (event.ctrlKey || event.metaKey || event.altKey || event.target.matches("input,textarea,select") || document.querySelector("dialog[open]")) return;
   if (event.key==="/" || event.code==="Slash") {
     const input = document.querySelector(".library-search input, #theory-search");
-    if (input) { event.preventDefault(); input.focus(); }
+    if (input && input.getClientRects().length) { event.preventDefault(); input.focus(); } else { event.preventDefault(); commandSearch(); }
   }
 });
 function normalized(text) { return text.toLowerCase().replaceAll("ё","е").replace(/№\s*/g,"").trim(); }
@@ -212,7 +216,9 @@ function course(subject) {
   meter.setAttribute("aria-label","Выученные билеты");
   const summary = element("div","summary");
   summary.append(element("span","","Выучено "+count+" из "+total),element("strong","",percent+"%"),meter);
-  a.append(illustration,element("h2","",subjectName(subject)),info,summary);
+  const label=element("span","course-tag",shortName(subject));
+  const name=subject.id==="4"&&!subject.publicTitle?"Основы конструирования программ":subjectName(subject);
+  a.append(illustration,label,element("h2","",name),info,summary);
   return a;
 }
 
@@ -235,49 +241,7 @@ function drawPanel(subject) {
   panel.append(icon("dice"),label,select,draw);
   return panel;
 }
-function home() {
-  const {field,input}=librarySearch("Поиск по всем билетам");
-  const intro=box("dashboard-top",field,link("История","history-link","/history"));
-  const grid = element("div","courses");
-  for (const subject of subjects) grid.append(course(subject));
-  const content = element("div");
-  const section=box("subject-heading",element("h2","","Мои предметы"),viewTools(grid));
-  content.append(dashboardBanner(),homeTools(),section,grid);
-  const recent = savedIds("recent").slice(0,3);
-  if (recent.length) {
-    const list = element("div","tickets");
-    for (const id of recent) list.append(ticketRow(topicIndex.get(id),true));
-    const bar = element("div","section-bar");
-    bar.append(element("h2","section-heading","Недавно открытые"),link("Вся история","text-button","/history"));
-    content.append(bar,list);
-  }
-  content.append(drawPanel());
-  const results = element("section");
-  results.hidden=true;
-  const count = element("h2","section-heading");
-  count.setAttribute("aria-live","polite");
-  const found = element("div","tickets");
-  results.append(count,found);
-  input.addEventListener("input",()=>{
-    const query=input.value.trim();
-    history.replaceState({query},"");
-    content.hidden=!!query;
-    results.hidden=!query;
-    if(!query) {
-      const recentList = content.querySelector(".tickets");
-      if (recentList) recentList.replaceChildren(...recent.map(id=>ticketRow(topicIndex.get(id),true)));
-      return;
-    }
-    const entries = [...topicIndex.values()].filter(e=>matches(e,query));
-    count.textContent=entries.length ? topicCount(subjects[0],entries.length) : "По этому запросу билетов нет";
-    found.replaceChildren(...entries.map(e=>ticketRow(e,true)));
-  });
-  app.append(intro,content,results);
-  if(history.state?.query) {
-    input.value=history.state.query;
-    input.dispatchEvent(new Event("input"));
-  }
-}
+function home(){homeGrid();}
 
 function savedPage(historyView = false) {
   heading(historyView ? "История" : "Закладки");
@@ -300,6 +264,7 @@ function savedPage(historyView = false) {
   } else {
     for(const id of ids) list.append(ticketRow(topicIndex.get(id),true));
     app.append(list);
+    if(!historyView)tagFilters(list,ids);
   }
 }
 
@@ -334,7 +299,7 @@ function browse(subject,section) {
     return;
   }
   const {field,input} = librarySearch("Номер или название билета");
-  const options=[["all","Все билеты"],["new","Не выучены"],["done","Выучены"],["saved","В закладках"]];
+  const options=[["all","Все билеты"],["fresh","Не открывал"],["review","Повторить"],["done","Выучено"],["new","Не выучены"],["saved","В закладках"]];
   let status=options.some(([k])=>k===history.state?.filter)?history.state.filter:"all";
   const filters = element("div","filters");
   filters.append(field);
@@ -348,10 +313,11 @@ function browse(subject,section) {
     history.replaceState({query:input.value,filter:status},"");
     const learned = learnedTickets();
     const saved = savedIds("saved");
+    const seen = reviewIds();
     let visible=0;
     entries.forEach((entry,index)=>{
       const id=entry.topic.id;
-      const visibleStatus = {all:true,new:!learned.has(id),done:learned.has(id),saved:saved.includes(id)}[status];
+      const visibleStatus = {all:true, fresh:!learned.has(id)&&!seen.has(id), review:!learned.has(id)&&seen.has(id),new:!learned.has(id),done:learned.has(id),saved:saved.includes(id)}[status];
       rows[index].hidden=!visibleStatus || !matches(entry,input.value);
       if(!rows[index].hidden) visible++;
     });
@@ -686,8 +652,9 @@ function theory(subject, topic) {
   }
   const actions = element("div", "actions");
   if (cardTotal([topic])) actions.append(trainingLink("Начать тренировку", "topic", topic.id));
-  actions.append(ticketProgressButton(topic), bookmarkButton(topic, true));
+  actions.append(bookmarkButton(topic, true));
   if (!topic.blocks.length) {
+    actions.prepend(ticketProgressButton(topic));
     readingSpace(subject,topic,actions);
     return;
   }
@@ -696,7 +663,9 @@ function theory(subject, topic) {
   const footer = element("div", "actions end-actions");
   footer.append(button("Наверх", "secondary", () => window.scrollTo(0, 0)));
   if (cardTotal([topic])) footer.append(trainingLink("Начать тренировку", "topic", topic.id));
-  readingSpace(subject,topic,actions,article).append(footer);
+  const page=readingSpace(subject,topic,actions,article);
+  recallControls(subject,topic,article,page);
+  page.append(footer);
 }
 
 function plain(html) {
@@ -793,10 +762,7 @@ function renderCard() {
   card.append(inner);
   const actions = element("div", "actions");
   const flipButton = button("Показать ответ", "primary", flip);
-  const ratings = element("div", "list");
-  for (const [grade, label] of [
-    ["green", "Знаю"], ["yellow", "Почти знаю"], ["red", "Не знаю"],
-  ]) ratings.append(button(label, `rating ${grade}`, () => rate(grade)));
+  const ratings=ratingSet(rate);
   const stop = button("Завершить тренировку", "secondary danger", finish);
   function updateFace() {
     card.classList.toggle("flipped", session.flipped);
@@ -822,6 +788,7 @@ function renderCard() {
   });
   actions.append(flipButton, ratings, stop);
   app.append(progress, meter, card, actions);
+  deckSteps(session,card);
   updateFace();
 }
 
@@ -1041,7 +1008,9 @@ function render(keepScroll = false) {
     else item.removeAttribute("aria-current");
   }
   deskNav(view);
+  renderHeader(view);
   if (!view) home();
+  else if (view === "progress") progressList(id);
   else if (view === "practice") practice();
   else if (view === "saved" || view === "history") savedPage(view === "history");
   else if (view === "exam") examPage();
@@ -1052,6 +1021,7 @@ function render(keepScroll = false) {
     else browse(subject, section);
   } else if (view === "theory" && topicIndex.has(id)) {
     const { subject, topic } = topicIndex.get(id);
+    trackOpening(topic);
     if (keepScroll !== true) remember(topic);
     theory(subject, topic);
   } else if (view === "train") review(id, sectionId);
@@ -1060,6 +1030,7 @@ function render(keepScroll = false) {
   else if (view === "settings") settings();
   else if (view === "admin") adminPage(id);
   else if (!campusRoute(view,id)) unavailable();
+  floatPet();
   window.scrollTo(0, position);
   document.title = view ? (app.querySelector("h1")?.textContent || "Предметы") + " · Сессия" : "Сессия — подготовка к экзаменам";
 }
@@ -1102,7 +1073,7 @@ async function start() {
     window.addEventListener("hashchange", render);
     render();
     startAccounts();
-    if(accountSession && !Object.hasOwn(toolsMap,app.dataset.page) && app.dataset.page!=="theory") loadCampus().then(()=>{if(["home","profile"].includes(app.dataset.page)) refreshLibraryUI();}).catch(()=>{});
+    if(accountSession && !Object.hasOwn(toolsMap,app.dataset.page)) loadCampus().then(()=>{if(["home","profile","saved"].includes(app.dataset.page)) refreshLibraryUI();}).catch(()=>{});
     prepareOffline();
   } catch {
     app.setAttribute("aria-busy", "false");
