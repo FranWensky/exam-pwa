@@ -223,6 +223,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 code, pre { font-family: "IBM Plex Mono", SFMono-Regular, Consolas, ui-monospace, monospace; }
 pre { margin: 12px 0; padding: 12px; border-radius: 11px; overflow-x: auto; line-height: 1.55; font-size: .9em; background: var(--soft); }
 .code-block { background: #221b37; color: #f2eeff; }
+@media (max-width: 600px) {
+  .theory[data-subject="3"] .code-block,
+  .theory[data-subject="3"] .code-block code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
 .tok-comment { color: #a49bbf; }
 .tok-string { color: #a9efbb; }
 .tok-keyword { color: #d3b0ff; font-weight: 670; }

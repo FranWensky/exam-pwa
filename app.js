@@ -692,6 +692,7 @@ function theory(subject, topic) {
     return;
   }
   const article = theoryArticle(topic);
+  article.dataset.subject = subject.id;
   const footer = element("div", "actions end-actions");
   footer.append(button("Наверх", "secondary", () => window.scrollTo(0, 0)));
   if (cardTotal([topic])) footer.append(trainingLink("Начать тренировку", "topic", topic.id));
