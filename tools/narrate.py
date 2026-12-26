@@ -254,6 +254,7 @@ def plain(block):
     s=block.get("html","")
     s=re.sub(r'<math[^>]*data-formula="([^"]*)"[^>]*>.*?</math>',r" \1 ",s,flags=re.S)
     s=re.sub(r"<mtable\b.*?</mtable>"," матрица на экране ",s,flags=re.S)
+    s=re.sub(r"</(?:td|th)>", ", ", s)
     s=re.sub(r"</(?:p|li|div|tr)>|<br\s*/?>","\n",s)
     s=re.sub(r"<sup>2</sup>","²",s)
     s=re.sub(r"<sup>3</sup>","³",s)
@@ -274,6 +275,10 @@ def pronounce(text,math,vectors=False):
             return " "+" ".join(LETTERS[c] for c in word.lower())+" "
         return " "+word+" "
     if math:
+        text = text.replace("Опр.", "Определение.")
+        for abbr, name, letters in [("БМП", "бесконечно малая последовательность", "бэ эм пэ"), ("ББП", "бесконечно большая последовательность", "бэ бэ пэ"),
+                                    ("БМФ", "бесконечно малая функция", "бэ эм эф"), ("ББФ", "бесконечно большая функция", "бэ бэ эф")]:
+            text = text.replace("Определение. " + abbr, "Определение. " + name).replace(abbr, letters)
         # Read the direction of one-sided limits even when written as a superscript.
         text = re.sub(r"→\s*([a-zA-Z]+|[0-9]+)\s*(?:⁻|−\s*0\b)", r"→ \1 слева ", text)
         text = re.sub(r"→\s*([a-zA-Z]+|[0-9]+)\s*(?:⁺|\+\s*0\b)", r"→ \1 справа ", text)
