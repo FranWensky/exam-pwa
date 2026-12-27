@@ -35,26 +35,50 @@ function pop(title){
 }
 function manageSubjects(){
  const {d,wrap}=pop("Предметы и экзамены");
+ const fields=[],pending=new Map(),failed=new Map();
+ function persist(key,save,status){
+  status.classList.remove("save-error");
+  status.textContent="Сохранение…";
+  failed.delete(key);
+  const task=(pending.get(key)||Promise.resolve()).then(save).then(()=>{
+   if(pending.get(key)!==task)return;
+   status.textContent="Сохранено";
+   if(["home","campus"].includes(app.dataset.page))render(true);
+  }).catch(e=>{
+   if(pending.get(key)!==task)return;
+   status.classList.add("save-error");
+   status.textContent=e.message;
+   failed.set(key,()=>persist(key,save,status));
+  }).finally(()=>{if(pending.get(key)===task)pending.delete(key);});
+  pending.set(key,task);
+ }
  wrap.append(smallCopy("Убери с главной сданные предметы. Все билеты и отметки останутся в профиле."));
  for(const s of subjects){
   const key="plan:"+s.id,plan=examPlan(s.id);
-  const date=entry(plan?.date||"",10,"date");date.max="2100-12-31";date.setAttribute("aria-label","Экзамен · "+shortName(s));
+  const status=smallCopy("");
+  status.setAttribute("role","status");
+  const date=studyDate("Экзамен · "+shortName(s),plan?.date||"",{optional:true,onCommit:value=>{
+   persist(key,()=>studyWrite(key,value?{date:value,minutes:examPlan(s.id)?.minutes||plan?.minutes||45}:null),status);
+  }});
+  fields.push(date);
   const visibility=element("input");visibility.type="checkbox";visibility.checked=!folded().has(s.id);
   const label=element("label","option-toggle");label.append(visibility,shortName(s));
-  const status=smallCopy("");
-  function watch(input,save){
-   input.onchange=async()=>{
-    input.disabled=true;status.textContent="Сохранение…";
-    try{await save();status.textContent="Сохранено";if(["home","campus"].includes(app.dataset.page))render(true);}
-    catch(e){status.textContent=e.message;if(input===visibility)input.checked=!input.checked;else date.value=examPlan(s.id)?.date||"";}
-    finally{input.disabled=false}
-   };
-  }
-  watch(visibility,async()=>{const ids=folded();if(visibility.checked)ids.delete(s.id);else ids.add(s.id);await studyWrite("hidden",[...ids]);});
-  watch(date,()=>{if(!date.reportValidity())throw Error("Проверь дату");return studyWrite(key,date.value?{date:date.value,minutes:plan?.minutes||45}:null);});
-  wrap.append(box("subject-edit",label,date,status));
+  visibility.onchange=async()=>{
+   visibility.disabled=true;
+   const ids=folded();
+   if(visibility.checked)ids.delete(s.id);else ids.add(s.id);
+   try{await studyWrite("hidden",[...ids]);if(["home","campus"].includes(app.dataset.page))render(true);}
+   catch(e){visibility.checked=!visibility.checked;flash(e.message,true);}
+   finally{visibility.disabled=false;}
+  };
+  wrap.append(box("subject-edit",label,date.root,status));
  }
- wrap.append(button("Готово","primary",()=>d.close()));
+ wrap.append(job("Готово",async()=>{
+  for(const field of fields)if(!field.commit()){field.focus();return;}
+  for(const retry of [...failed.values()])retry();
+  while(pending.size)await Promise.all([...pending.values()]);
+  if(!failed.size)d.close();
+ }));
 }
 function countdown(){
  const list=examDates();
@@ -161,12 +185,13 @@ async function gradeTicket(id,grade,due){
 function delays(id,finish){
  const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);tomorrow.setHours(8,0,0,0);
  const plan=examPlan(topicIndex.get(id).subject.id);
- const custom=entry(plan?.date>=todayKey()?plan.date:dayPlus(todayKey(),1),10,"date");custom.min=todayKey();
  const post=button("После зачёта","text-button",()=>{
   const {wrap,d}=pop("Когда зачёт?");
-  wrap.append(field("Дата зачёта",custom),job("Спросить на следующее утро",async()=>{
-    if(!custom.value||!custom.reportValidity())return;
-    const when=new Date(custom.value+"T08:00");when.setDate(when.getDate()+1);
+  const custom=studyDate("Дата зачёта",plan?.date>=todayKey()?plan.date:dayPlus(todayKey(),1),{min:todayKey()});
+  wrap.append(box("camp-field","Дата зачёта",custom.root),job("Спросить на следующее утро",async()=>{
+    const stamp=custom.read();
+    if(!stamp){custom.focus();return;}
+    const when=new Date(stamp+"T08:00");when.setDate(when.getDate()+1);
     await finish(+when);d.close();
   }));
  });

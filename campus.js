@@ -236,11 +236,14 @@ function planner(root,id){
  select.onchange=draw;
  function draw(){
   const s=subjects.find(s=>s.id===select.value),key="plan:"+s.id,p=hubValue(key);
-  const date=entry(p?.date||dayPlus(campus.today,7),10,"date"),minutes=entry(p?.minutes||45,3,"number");
-  date.min=campus.today;date.max=dayPlus(campus.today,1095);minutes.min=5;minutes.max=720;
-  const form=sheet(box("camp-pair",field("Дата экзамена",date),field("Минут в день",minutes)),bar(job(p?"Обновить план":"Составить план",async()=>{
-    if(!date.value || !date.reportValidity() || !minutes.value || !minutes.reportValidity()) throw Error("Проверьте дату и время.");
-    await saveHub(key,{date:date.value,minutes:+minutes.value});draw();
+  const date=studyDate("Дата экзамена",p?.date||dayPlus(campus.today,7),{min:campus.today,max:dayPlus(campus.today,1095)});
+  const minutes=entry(p?.minutes||45,3,"number");
+  minutes.min=5;minutes.max=720;
+  const form=sheet(box("camp-pair",box("camp-field","Дата экзамена",date.root),field("Минут в день",minutes)),bar(job(p?"Обновить план":"Составить план",async()=>{
+    const stamp=date.read();
+    if(!stamp){date.focus();return;}
+    if(!minutes.value || !minutes.reportValidity()) throw Error("Проверьте время.");
+    await saveHub(key,{date:stamp,minutes:+minutes.value});draw();
   })));
   detail.replaceChildren(form);
   if(!p) {detail.append(smallCopy("Свободное время задаётся для каждого предмета отдельно. Сложные билеты и закладки попадут в начало плана."));return;}
