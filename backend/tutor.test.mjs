@@ -9,7 +9,7 @@ import materials from "../data.json" with {type:"json"};
 
 const guide=makeGuide(materials.subjects);
 test("Every ticket has text, a unique course/number and working reader prompts",()=>{
-  assert.equal(guide.docs.length,142);
+  assert.equal(guide.docs.length,144);
   for(const doc of guide.docs){
     const found=lookup(guide,doc.label);
     assert.deepEqual(found.matches.map(m=>m.id),[doc.id],doc.label);
@@ -28,7 +28,13 @@ test("Every ticket has text, a unique course/number and working reader prompts",
   const theory=ticket30.parts.map(p=>p.text).join(" ");
   assert.match(theory,/Наклонная асимптота/);
   assert.match(theory,/Общая схема исследования функции/);
-  assert.ok(lookup(guide,"ЛАиАГ, билет 47").matches[0].note);
+  assert.equal(guide.docs.filter(d=>d.subject==="2").length,54);
+  for(const n of [47,53,54]){
+    const match=lookup(guide,"ЛАиАГ, билет "+n).matches[0];
+    assert.equal(match.id,"la-ticket-"+n);
+    assert.equal(match.note,"Нет в конспекте.");
+    assert.doesNotMatch(match.text,/Справочное дополнение/);
+  }
   assert.ok(lookup(guide,"билет 22").clarify);
   assert.equal(lookup(guide,"билет 22").matches.length,4);
   assert.equal(lookup(guide,"Как работает метод Гаусса?").matches[0].id,"la-ticket-14");

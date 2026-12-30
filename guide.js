@@ -8,11 +8,6 @@ const courses = [
   /(?:[оo][кk]прог|[сc]#|[сc][ -]?шарп|\.net)/u
 ];
 
-// Additional study notes stay separate from the imported answers.
-const extra = {
-  "la-ticket-47":"Для проверки базиса из n векторов в n-мерном пространстве составляют матрицу их координат в известном базисе по столбцам. Ненулевой определитель равносилен линейной независимости. Координаты v в новом базисе находят из системы Bc=v. Например, для (1,1), (1,−1) и v=(5,1) решаем c₁+c₂=5, c₁−c₂=1 и получаем (3,2)."
-};
-
 function plain(text="") {
   return text.replace(/<math\b[^>]*data-formula="([^"]*)"[^>]*>[\s\S]*?<\/math>/gi," $1 ")
     .replace(/<sup>/g,"^").replace(/<sub>/g,"_").replace(/<\/?(?:p|tr|li|br|div|th|td)\b[^>]*>/gi," ")
@@ -55,7 +50,6 @@ function fragments(topic) {
     }
     current += (current?"\n":"")+text;
   }
-  if (!topic.edition && extra[topic.id]) add("Справочное дополнение. "+extra[topic.id]);
   for (const block of topic.blocks) {
     if (block.kind==="figure") add(block.caption || block.alt);
     else if (block.kind==="code") add(block.text);
@@ -70,7 +64,7 @@ export function makeGuide(subjects) {
   for (const subject of subjects) for (const topic of subject.topics) {
     const d={id:topic.id,subject:subject.id,number:Number(topic.title.match(/№\s*(\d+)/)?.[1]),
       label:(subject.publicTitle || names[subject.id] || subject.title)+" · "+topic.title.split(".")[0],title:topic.title.replace(/^Билет № \d+\. /,""),
-      note:!topic.edition && extra[topic.id] ? "Справочное дополнение" : topic.answerStatus ? "Дополнительная теория" : "",
+      note:topic.answerStatus==="missing"?"Нет в конспекте.":topic.answerStatus==="partial"?"Неполный ответ в исходнике":"",
       parts:fragments(topic),head:new Set(terms(topic.title))};
     const keys=new Set(d.head);
     for(const p of d.parts) for(const key of p.words) keys.add(key);
