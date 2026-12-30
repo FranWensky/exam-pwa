@@ -23,9 +23,19 @@ def word_text(node):
     )
 
 
-def inline_html(paragraph):
+def inline_html(paragraph, links=None):
     parts = []
-    for run in paragraph.iter(WORD + "r"):
+    for run in paragraph:
+        if run.tag == WORD + "hyperlink":
+            ref = run.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+            url = (links or {}).get(ref, "")
+            label = inline_html(run)
+            if url.startswith("https://learn.microsoft.com/"):
+                label = f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer">{label}</a>'
+            parts.append(label)
+            continue
+        if run.tag != WORD + "r":
+            continue
         value = escape(word_text(run), quote=False).replace("\n", "<br>")
         if not value:
             continue
@@ -45,6 +55,9 @@ def inline_html(paragraph):
 def read_tickets(source):
     with ZipFile(source) as document:
         root = ET.fromstring(document.read("word/document.xml"))
+        relations = ET.fromstring(document.read("word/_rels/document.xml.rels"))
+        links = {item.get("Id"): item.get("Target", "") for item in relations
+                 if item.get("Type", "").endswith("/hyperlink")}
     topics, bullets = [], []
     blocks = None
     for paragraph in root.findall(f"./{WORD}body/{WORD}p"):
@@ -52,7 +65,7 @@ def read_tickets(source):
         style = style_node.get(f"{WORD}val") if style_node is not None else None
         value = word_text(paragraph)
         if style == "ListBullet" and blocks is not None:
-            bullets.append(f"<li>{inline_html(paragraph)}</li>")
+            bullets.append(f"<li>{inline_html(paragraph, links)}</li>")
             continue
         if bullets:
             blocks.append({"kind": "rich", "html": "<ul>" + "".join(bullets) + "</ul>"})
@@ -66,15 +79,29 @@ def read_tickets(source):
                            "title": f"Билет № {match[1]}. {match[2]}", "blocks": blocks, "cards": []})
         elif style == "Heading1":
             blocks = None
-        elif blocks is not None and value.strip() and style != "Материалы":
+        elif blocks is not None and value.strip():
+            if style == "Материалы":
+                blocks.append({"kind": "subheading", "text": "Материалы для повторения"})
             if style == "Примеркода":
                 blocks.append({"kind": "code", "text": value})
             else:
-                blocks.append({"kind": "rich", "html": f"<p>{inline_html(paragraph)}</p>"})
+                blocks.append({"kind": "rich", "html": f"<p>{inline_html(paragraph, links)}</p>"})
     if bullets:
         blocks.append({"kind": "rich", "html": "<ul>" + "".join(bullets) + "</ul>"})
     if len(topics) != TICKET_COUNT or any(len(topic["blocks"]) < 2 for topic in topics):
         raise ValueError(f"В документе ожидаются {TICKET_COUNT} билетов с ответами.")
+    # Keep the explanation of a code sample inside its example panel.
+    for topic in topics:
+        blocks = topic["blocks"]
+        for index, block in enumerate(blocks[:-1]):
+            if block["kind"] == "code" and blocks[index+1]["kind"] == "rich":
+                after = blocks[index+1]
+                plain_text = re.sub("<[^>]+>", "", after["html"])
+                if "В примере" in plain_text or plain_text.startswith((
+                    "После создания двух объектов", "При создании new Student", "Команда animal.Speak()",
+                    "При сборке появится", "У массива new int[2, 3]", "В объявлении value и factor",
+                )):
+                    after["exampleContinuation"] = True
     return topics
 
 
@@ -85,10 +112,11 @@ def main():
     topics = read_tickets(args.source)
     output = APP / "data.json"
     data = json.loads(output.read_text(encoding="utf-8"))
-    data["subjects"] = [
-        *[subject for subject in data["subjects"] if subject["id"] != SUBJECT_ID],
-        {"id": SUBJECT_ID, "title": "ОКПрог — билеты", "sections": [], "topics": topics},
-    ]
+    subject = next(s for s in data["subjects"] if s["id"] == SUBJECT_ID)
+    if [t["id"] for t in subject["topics"]] != [t["id"] for t in topics]:
+        raise ValueError("Различаются идентификаторы билетов. Проверьте соответствие.")
+    for previous, topic in zip(subject["topics"], topics):
+        previous.update(title=topic["title"], blocks=topic["blocks"])
     output.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"Импортировано {len(topics)} билетов по ОКПрог.")
 

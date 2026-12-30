@@ -255,7 +255,7 @@ function audioPage(root,id){
  }
  async function init(resume=false,changed=false){
    const e=topicIndex.get(topic);
-   const version=topic.startsWith("ma-ticket-") ? 7 : ["2","3"].includes(e.subject.id) ? 3 : 2;
+   const version=topic.startsWith("ma-ticket-") ? 7 : ["2","3","4"].includes(e.subject.id) ? 3 : 2;
    sleeve.className="audio-cover subject-"+e.subject.id;
    title.textContent=shortName(e.subject)+" · "+ticketLabel(e.topic);course.value=e.subject.id;
    pick.replaceChildren(...e.subject.topics.map(t=>new Option(t.title,t.id)));pick.value=topic;

@@ -454,9 +454,6 @@ const workedExamples = {
   "la-ticket-28": [[/^Пример из конспекта$/, "Краткая теория"]],
   "la-ticket-45": [[/^Пример:/, null]],
   "la-ticket-46": [[/^Примеры из конспекта$/, "Краткая теория"]],
-  "okprog-ticket-23": [[/^class Person\s*\{/, null]],
-  "okprog-ticket-25": [[/^Animal\[\] animals\s*=/, null]],
-  "okprog-ticket-28": [[/^abstract class Shape\s*\{/, null]],
 };
 const exampleLabel = /^(?:\d+[.)]\s*)?(?:Пример(?:ы)?(?=$|[\s.:])|Какой пример\s)/iu;
 const exampleInText = /(?:^|\s)(?:например,|примеры —)/iu;
@@ -494,7 +491,7 @@ function theoryArticle(topic) {
         : (kind === "example" || (kind === "paragraph" && labels[index].length <= 100) ? index + 1 : -1);
       if (codeStart >= 0) {
         after = codeStart + 1;
-        while (topic.blocks[after]?.kind === "code") after += 1;
+        while (topic.blocks[after]?.kind === "code" || topic.blocks[after]?.exampleContinuation) after += 1;
       }
     }
     if (after === undefined && (
