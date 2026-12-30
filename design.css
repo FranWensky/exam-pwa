@@ -219,7 +219,7 @@ progress::-moz-progress-bar {transition:width .5s ease;animation:fill-bar .7s ea
 .recall-prompt>.glyph {width:2rem;height:2rem;color:var(--accent)}
 .recall-prompt strong {font-size:1.28rem}
 .recall-prompt .primary {width:auto;display:inline-flex}
-.recall-prompt kbd {background:#ffffff21;color:white;border-color:#ffffff33}
+.recall-prompt kbd {flex:none;width:auto;height:auto;min-height:1.55rem;white-space:nowrap;background:#ffffff21;color:white;border-color:#ffffff33}
 .recall-prompt:not([hidden])~.neighbours {margin-top:1rem}
 [data-page=train] .flip-face {border-radius:16px;padding:clamp(1.2rem,4vw,2.4rem)}
 [data-page=train] .flip-face h2 {font-family:var(--mono);letter-spacing:0;font-size:.88rem}
@@ -366,4 +366,3 @@ progress::-moz-progress-bar {transition:width .5s ease;animation:fill-bar .7s ea
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after {animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
-
