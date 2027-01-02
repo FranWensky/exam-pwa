@@ -53,7 +53,9 @@ async function studioPage(root,id){
   if(suggestion) form.append(smallCopy("Предложено студентом"),element("p","camp-snippet",suggestion.text));
   const title=entry(t?topicTitle(t):isTicket||!s?"":subjectName(s),450);
   form.append(field("Название",title));
-  const text=entry(last?.text||"",60000,"area"),replace=entry(!!last?.replace,1,"checkbox");
+  // Keep the latest revision as parent, but don't prefill an older, incorporated draft.
+  const draft=t?.includedEdition && last?.id<=t.includedEdition ? null : last;
+  const text=entry(draft?.text||"",60000,"area"),replace=entry(!!draft?.replace,1,"checkbox");
   const files=(t?.files||[]).slice(),upload=element("input"),assets=column(),preview=column();
   upload.type="file";upload.multiple=true;upload.accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp";
   const original=baseCourses.find(c=>c.id===s?.id);

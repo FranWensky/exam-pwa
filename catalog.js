@@ -11,6 +11,8 @@ export function withEditions(base,rows) {
     if(!s || row.original) continue;
     const pos=s.topics.findIndex(t=>t.id===row.item);
     const old=s.topics[pos];
+    // The bundled answer already contains edits through this revision, even offline.
+    if(old?.includedEdition && row.id<=old.includedEdition) continue;
     const blocks=row.replace ? [] : [...(old?.blocks||[])];
     if(row.text) blocks.push({kind:"authored",text:row.text});
     const topic={...(old || {id:row.item,cards:[],section:null}),title:"Билет № "+row.number+". "+row.title,
